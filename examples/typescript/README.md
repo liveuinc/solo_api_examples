@@ -86,13 +86,11 @@ If `--unit` is omitted, the script uses `LOOK_FOR_UNIT` from `.env`.
 
 ### ListDestinations
 
-Lists selectable destination IDs for a unit. This uses the same selectable channels API as `ListZones`, but shows only entries where `type` is `destination`.
+Lists destinations in the current user's inventory.
 
 ```sh
-npm start -- ListDestinations --unit Stream_Tools_Demo
+npm start -- ListDestinations
 ```
-
-If `--unit` is omitted, the script uses `LOOK_FOR_UNIT` from `.env`.
 
 ### DestinationDetail
 

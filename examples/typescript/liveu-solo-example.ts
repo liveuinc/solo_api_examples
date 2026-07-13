@@ -43,6 +43,16 @@ interface SelectableChannel {
   [k: string]: unknown;
 }
 
+interface DestinationSummary {
+  id?: number | string;
+  dbId?: number | string;
+  name?: string;
+  type?: string;
+  streamingProvider?: string;
+  externalId?: string;
+  [k: string]: unknown;
+}
+
 interface StreamProvider {
   dbId?: number;
   name?: string;
@@ -184,6 +194,10 @@ async function listUnits(apiUrl: string, inventoryDbId: number, authHeaders: Rec
   return makeRequest<UnitSummary[]>(url, 'GET', authHeaders);
 }
 
+async function listInventoryDestinations(apiUrl: string, inventoryDbId: number, authHeaders: Record<string, string>) {
+  return makeRequest<DestinationSummary[]>(`${apiUrl}/inventories/${inventoryDbId}/destinations`, 'GET', authHeaders);
+}
+
 async function listStreamProviders(apiUrl: string, authHeaders: Record<string, string>) {
   return makeRequest<StreamProvider[]>(`${apiUrl}/streamProviders`, 'GET', authHeaders);
 }
@@ -266,7 +280,7 @@ Commands:
   ListProviders
   ListProviderProfiles (--provider-id <id> | --provider-name <name>)
   ListZones   [--unit <alias>]
-  ListDestinations [--unit <alias>]
+  ListDestinations
   DestinationDetail --destination-id <id>
   SetDestination (--unit <alias> | --unit-id <boss id>) --destination-id <id>
   MakeNewDest --unit <alias> --provider-name <name> --profile <profile> --stream-key <key> --ingress-url <url> [--type <rtmp|srt>] [--name <name>]
@@ -339,7 +353,7 @@ function validateCommandOptions(command: Command, options: Record<string, string
     if (!option(options, 'provider-id') && !option(options, 'provider-name')) {
       throw new UsageError('Missing required option --provider-id or --provider-name');
     }
-  } else if (command === 'ListZones' || command === 'ListDestinations') {
+  } else if (command === 'ListZones') {
     requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
   } else if (command === 'DestinationDetail') {
     requireOption(options, 'destination-id');
@@ -467,15 +481,16 @@ async function runListZones(context: ApiContext, options: Record<string, string>
   printTable(['Zone'], rows);
 }
 
-async function runListDestinations(context: ApiContext, options: Record<string, string>) {
-  const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
-  const unit = await findUnitByAlias(context, unitAlias);
-  await printUnitStatus(context, unit);
-  const selectableChannels = await listSelectableZones(context.apiUrl, unit.uid, context.authHeaders);
-  const rows = selectableChannels
-    .filter(channel => channel.type === 'destination')
-    .map(channel => [channel.alias]);
-  printTable(['Destination ID'], rows);
+async function runListDestinations(context: ApiContext) {
+  const destinations = await listInventoryDestinations(context.apiUrl, context.inventoryDbId, context.authHeaders);
+  const rows = destinations.map(destination => [
+    String(destination.id ?? destination.dbId ?? ''),
+    destination.name ?? '',
+    destination.streamingProvider ?? '',
+    destination.type ?? '',
+    destination.externalId ?? '',
+  ]);
+  printTable(['ID', 'Name', 'Provider', 'Type', 'External ID'], rows, new Set([0]));
 }
 
 async function runDestinationDetail(context: ApiContext, options: Record<string, string>) {
@@ -553,7 +568,7 @@ async function main() {
   else if (command === 'ListProviders') await runListProviders(context, options);
   else if (command === 'ListProviderProfiles') await runListProviderProfiles(context, options);
   else if (command === 'ListZones') await runListZones(context, options);
-  else if (command === 'ListDestinations') await runListDestinations(context, options);
+  else if (command === 'ListDestinations') await runListDestinations(context);
   else if (command === 'DestinationDetail') await runDestinationDetail(context, options);
   else if (command === 'SetDestination') await runSetDestination(context, options);
   else if (command === 'MakeNewDest') await runMakeNewDest(context, options);
