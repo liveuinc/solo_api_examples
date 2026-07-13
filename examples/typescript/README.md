@@ -48,6 +48,32 @@ Lists the units in the first inventory returned for the API user.
 npm start -- ListUnits
 ```
 
+### ListProviders
+
+Lists the stream providers that can be used when creating destinations.
+
+```sh
+npm start -- ListProviders
+```
+
+Optionally filter to providers where `domain` is `solo`:
+
+```sh
+npm start -- ListProviders --provider-filter solo
+```
+
+### ListProviderProfiles
+
+Lists the stream media profiles for a provider. You can identify the provider by ID or by name from `ListProviders`.
+
+```sh
+npm start -- ListProviderProfiles --provider-id 123
+```
+
+```sh
+npm start -- ListProviderProfiles --provider-name "SRT-OUT-Caller-Solo"
+```
+
 ### ListZones
 
 Lists selectable zones for a unit. This uses the selectable channels API and shows only entries where `type` is `virtual`.
@@ -93,17 +119,18 @@ npm start -- SetDestination --unit-id 123456 --destination-id 4361421
 Creates a new destination and selects it on the unit.
 
 ```sh
-npm start -- MakeNewDest --unit Stream_Tools_Demo --type srt --profile "SRT-Out solo h265 1080p25/30" --stream-key "stream-key-or-id" --ingress-url "srt://example.com:8080"
+npm start -- MakeNewDest --unit Stream_Tools_Demo --provider-name "SRT-OUT-Caller-Solo" --profile "SRT-Out solo h265 1080p25/30" --stream-key "stream-key-or-id" --ingress-url "srt://example.com:8080" --type srt
 ```
 
 Options:
 
 - `--unit`: Unit alias. Defaults to `LOOK_FOR_UNIT` from `.env`.
-- `--type`: `srt` or `rtmp`. Defaults to `srt`.
+- `--provider-name`: Streaming provider name from `ListProviders`.
+- `--profile`: Streaming profile name from `ListProviderProfiles`.
 - `--name`: Destination name. Defaults to a timestamped `API Example ...` name.
-- `--profile`: Streaming profile name.
 - `--stream-key`: Stream key or stream ID.
 - `--ingress-url`: RTMP or SRT ingest URL.
+- `--type`: `srt` or `rtmp`. Defaults to `srt`; this controls the ingest-specific body shape.
 
 ### SelectZone
 

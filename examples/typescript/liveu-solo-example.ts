@@ -43,8 +43,17 @@ interface SelectableChannel {
   [k: string]: unknown;
 }
 
+interface StreamProvider {
+  dbId?: number;
+  name?: string;
+  domain?: string;
+  [k: string]: unknown;
+}
+
 type Command =
   | 'ListUnits'
+  | 'ListProviders'
+  | 'ListProviderProfiles'
   | 'ListZones'
   | 'ListDestinations'
   | 'DestinationDetail'
@@ -175,67 +184,49 @@ async function listUnits(apiUrl: string, inventoryDbId: number, authHeaders: Rec
   return makeRequest<UnitSummary[]>(url, 'GET', authHeaders);
 }
 
+async function listStreamProviders(apiUrl: string, authHeaders: Record<string, string>) {
+  return makeRequest<StreamProvider[]>(`${apiUrl}/streamProviders`, 'GET', authHeaders);
+}
+
+async function listStreamProviderProfiles(apiUrl: string, providerId: string, authHeaders: Record<string, string>) {
+  return makeRequest<Json>(`${apiUrl}/streamProviders/${providerId}/streamMediaProfiles`, 'GET', authHeaders);
+}
+
 async function getUnitStatus(apiUrl: string, uid: string, authHeaders: Record<string, string>) {
   const url = `${apiUrl}/units/${uid}/status`;
   return makeRequest<UnitStatus>(url, 'GET', authHeaders);
 }
 
-async function makeRtmpDestination(
+async function makeStreamDestination(
   apiUrl: string,
   inventoryDbId: number,
   headers: Record<string, string>,
   destName: string,
+  providerName: string,
   streamProfile: string,
   streamKey: string,
-  ingressUrl: string
+  ingressUrl: string,
+  destinationType: DestinationType
 ) {
   const url = `${apiUrl}/destinations`;
   const body = {
     name: destName,
     inventoryId: inventoryDbId,
     type: 'stream',
-    streamingProvider: 'Generic',
+    streamingProvider: providerName,
     externalId: destName,
     streamingDestinationOverrides: [
-      { 
-        streamingProfile: streamProfile,
-        streamId: streamKey
-       },
-    ],
-    streamingIngest: { primaryUrl: ingressUrl },
-  };
-  return makeRequest<any>(url, 'POST', headers, body);
-}
-
-async function makeSrtDestination(
-  apiUrl: string,
-  inventoryDbId: number,
-  headers: Record<string, string>,
-  destName: string,
-  streamProfile: string,
-  streamKey: string,
-  ingressUrl: string
-) {
-  const url = `${apiUrl}/destinations`;
-  const body = {
-    name: destName,
-    inventoryId: inventoryDbId,
-    type: 'stream',
-    streamingProvider: 'SRT-OUT-Caller-Solo',
-    externalId: destName,
-    streamingDestinationOverrides: [
-      { 
+      {
         streamingProfile: streamProfile,
         streamId: streamKey,
-        audioBitrateOverride: 128000,
-        minBitrateOverride: 3000,
-        maxBitrateOverride: 8000,
-       },
+      },
     ],
-    streamingIngest: { 
+    streamingIngest: destinationType === 'srt'
+      ? {
         primaryUrl: ingressUrl,
-        streamingSrt: {mode: "caller", latency: 200, passphrase: ""}
- },
+        streamingSrt: { mode: 'caller', latency: 200, passphrase: '' },
+      }
+      : { primaryUrl: ingressUrl },
   };
   return makeRequest<any>(url, 'POST', headers, body);
 }
@@ -272,16 +263,21 @@ Usage:
 
 Commands:
   ListUnits
+  ListProviders
+  ListProviderProfiles (--provider-id <id> | --provider-name <name>)
   ListZones   [--unit <alias>]
   ListDestinations [--unit <alias>]
   DestinationDetail --destination-id <id>
   SetDestination (--unit <alias> | --unit-id <boss id>) --destination-id <id>
-  MakeNewDest --unit <alias> --type <rtmp|srt> --profile <profile> --stream-key <key> --ingress-url <url> [--name <name>]
+  MakeNewDest --unit <alias> --provider-name <name> --profile <profile> --stream-key <key> --ingress-url <url> [--type <rtmp|srt>] [--name <name>]
   SelectZone  [--unit <alias>] --zone <alias>
 
 Options:
   --unit         Unit alias. Defaults to LOOK_FOR_UNIT from .env where supported.
   --unit-id      Unit BOSS ID from ListUnits.
+  --provider-id  Provider ID from ListProviders.
+  --provider-name Provider name from ListProviders.
+  --provider-filter Provider filter for ListProviders: all or solo. Defaults to all.
   --destination-id Destination ID from ListDestinations.
   --zone         Zone alias. Defaults to NEW_ZONE_ALIAS from .env for SelectZone.
   --type         Destination type for MakeNewDest. Defaults to srt.
@@ -296,6 +292,8 @@ function parseArgs(argv: string[]) {
   const commandInput = argv[0];
   const commandMap: Record<string, Command> = {
     listunits: 'ListUnits',
+    listproviders: 'ListProviders',
+    listproviderprofiles: 'ListProviderProfiles',
     listzones: 'ListZones',
     listdestinations: 'ListDestinations',
     destinationdetail: 'DestinationDetail',
@@ -332,7 +330,16 @@ function requireOption(options: Record<string, string>, name: string, fallback?:
 }
 
 function validateCommandOptions(command: Command, options: Record<string, string>) {
-  if (command === 'ListZones' || command === 'ListDestinations') {
+  if (command === 'ListProviders') {
+    const providerFilter = option(options, 'provider-filter', 'all')!.toLowerCase();
+    if (providerFilter !== 'all' && providerFilter !== 'solo') {
+      throw new UsageError('--provider-filter must be either all or solo');
+    }
+  } else if (command === 'ListProviderProfiles') {
+    if (!option(options, 'provider-id') && !option(options, 'provider-name')) {
+      throw new UsageError('Missing required option --provider-id or --provider-name');
+    }
+  } else if (command === 'ListZones' || command === 'ListDestinations') {
     requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
   } else if (command === 'DestinationDetail') {
     requireOption(options, 'destination-id');
@@ -347,6 +354,7 @@ function validateCommandOptions(command: Command, options: Record<string, string
     if (destinationType !== 'rtmp' && destinationType !== 'srt') {
       throw new UsageError('--type must be either rtmp or srt');
     }
+    requireOption(options, 'provider-name');
     requireOption(options, 'profile');
     requireOption(options, 'stream-key');
     requireOption(options, 'ingress-url');
@@ -422,6 +430,32 @@ async function runListUnits(context: ApiContext) {
   printTable(['Alias', 'BOSS ID'], rows, new Set([1]));
 }
 
+async function runListProviders(context: ApiContext, options: Record<string, string>) {
+  const providers = await listStreamProviders(context.apiUrl, context.authHeaders);
+  const providerFilter = option(options, 'provider-filter', 'all')!.toLowerCase();
+  const visibleProviders = providerFilter === 'solo'
+    ? providers.filter(provider => provider.domain === 'solo')
+    : providers;
+  console.log(JSON.stringify(visibleProviders, null, 2));
+}
+
+async function getProviderIdFromOptions(context: ApiContext, options: Record<string, string>) {
+  const providerId = option(options, 'provider-id');
+  if (providerId) return providerId;
+
+  const providerName = requireOption(options, 'provider-name');
+  const providers = await listStreamProviders(context.apiUrl, context.authHeaders);
+  const provider = providers.find(candidate => candidate.name === providerName);
+  if (!provider?.dbId) throw new Error(`No provider found with name ${providerName}`);
+  return String(provider.dbId);
+}
+
+async function runListProviderProfiles(context: ApiContext, options: Record<string, string>) {
+  const providerId = await getProviderIdFromOptions(context, options);
+  const profiles = await listStreamProviderProfiles(context.apiUrl, providerId, context.authHeaders);
+  console.log(JSON.stringify(profiles, null, 2));
+}
+
 async function runListZones(context: ApiContext, options: Record<string, string>) {
   const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
   const unit = await findUnitByAlias(context, unitAlias);
@@ -468,6 +502,7 @@ async function runMakeNewDest(context: ApiContext, options: Record<string, strin
   const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
   const destinationType = option(options, 'type', 'srt')!.toLowerCase() as DestinationType;
 
+  const providerName = requireOption(options, 'provider-name');
   const profile = requireOption(options, 'profile');
   const streamKey = requireOption(options, 'stream-key');
   const ingressUrl = requireOption(options, 'ingress-url');
@@ -476,25 +511,17 @@ async function runMakeNewDest(context: ApiContext, options: Record<string, strin
   const unit = await findUnitByAlias(context, unitAlias);
   await printUnitStatus(context, unit);
 
-  const dest = destinationType === 'rtmp'
-    ? await makeRtmpDestination(
-      context.apiUrl,
-      context.inventoryDbId,
-      context.authHeaders,
-      destName,
-      profile,
-      streamKey,
-      ingressUrl
-    )
-    : await makeSrtDestination(
-      context.apiUrl,
-      context.inventoryDbId,
-      context.authHeaders,
-      destName,
-      profile,
-      streamKey,
-      ingressUrl
-    );
+  const dest = await makeStreamDestination(
+    context.apiUrl,
+    context.inventoryDbId,
+    context.authHeaders,
+    destName,
+    providerName,
+    profile,
+    streamKey,
+    ingressUrl,
+    destinationType
+  );
 
   const newDestId = dest?.id as number | undefined;
   if (!newDestId) throw new Error('No Destination ID returned from create destination');
@@ -523,6 +550,8 @@ async function main() {
 
   const context = await getApiContext();
   if (command === 'ListUnits') await runListUnits(context);
+  else if (command === 'ListProviders') await runListProviders(context, options);
+  else if (command === 'ListProviderProfiles') await runListProviderProfiles(context, options);
   else if (command === 'ListZones') await runListZones(context, options);
   else if (command === 'ListDestinations') await runListDestinations(context, options);
   else if (command === 'DestinationDetail') await runDestinationDetail(context, options);
