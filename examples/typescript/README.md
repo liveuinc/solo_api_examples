@@ -50,13 +50,43 @@ npm start -- ListUnits
 
 ### ListZones
 
-Lists selectable zones for a unit.
+Lists selectable zones for a unit. This uses the selectable channels API and shows only entries where `type` is `virtual`.
 
 ```sh
 npm start -- ListZones --unit Stream_Tools_Demo
 ```
 
 If `--unit` is omitted, the script uses `LOOK_FOR_UNIT` from `.env`.
+
+### ListDestinations
+
+Lists selectable destination IDs for a unit. This uses the same selectable channels API as `ListZones`, but shows only entries where `type` is `destination`.
+
+```sh
+npm start -- ListDestinations --unit Stream_Tools_Demo
+```
+
+If `--unit` is omitted, the script uses `LOOK_FOR_UNIT` from `.env`.
+
+### DestinationDetail
+
+Displays the full destination detail JSON for a destination ID returned by `ListDestinations`.
+
+```sh
+npm start -- DestinationDetail --destination-id 4361421
+```
+
+### SetDestination
+
+Sets the selected destination for a unit. You can identify the unit by alias or by the BOSS ID shown by `ListUnits`.
+
+```sh
+npm start -- SetDestination --unit Stream_Tools_Demo --destination-id 4361421
+```
+
+```sh
+npm start -- SetDestination --unit-id 123456 --destination-id 4361421
+```
 
 ### MakeNewDest
 

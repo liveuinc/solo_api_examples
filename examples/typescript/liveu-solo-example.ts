@@ -37,11 +37,25 @@ interface UnitStatus {
   [k: string]: unknown;
 }
 
-type Command = 'ListUnits' | 'ListZones' | 'MakeNewDest' | 'SelectZone';
+interface SelectableChannel {
+  alias: string;
+  type: 'destination' | 'virtual' | string;
+  [k: string]: unknown;
+}
+
+type Command =
+  | 'ListUnits'
+  | 'ListZones'
+  | 'ListDestinations'
+  | 'DestinationDetail'
+  | 'SetDestination'
+  | 'MakeNewDest'
+  | 'SelectZone';
 type DestinationType = 'rtmp' | 'srt';
 
 interface ApiContext {
   apiUrl: string;
+  coreWebUrl: string;
   authHeaders: Record<string, string>;
   inventoryDbId: number;
 }
@@ -236,7 +250,12 @@ async function setUnitDestination(apiUrl: string, uid: string, headers: Record<s
 
 async function listSelectableZones(apiUrl: string, uid: string, headers: Record<string, string>) {
   const url = `${apiUrl}/units/${uid}/selectableChannelsLight`;
-  return makeRequest<any>(url, 'GET', headers);
+  return makeRequest<SelectableChannel[]>(url, 'GET', headers);
+}
+
+async function getDestinationDetail(coreWebUrl: string, inventoryDbId: number, destinationId: string, headers: Record<string, string>) {
+  const url = `${coreWebUrl}/inventories/${inventoryDbId}/destinations/${destinationId}`;
+  return makeRequest<Json>(url, 'GET', headers);
 }
 
 async function setZone(apiUrl: string, uid: string, headers: Record<string, string>, alias: string) {
@@ -254,11 +273,16 @@ Usage:
 Commands:
   ListUnits
   ListZones   [--unit <alias>]
+  ListDestinations [--unit <alias>]
+  DestinationDetail --destination-id <id>
+  SetDestination (--unit <alias> | --unit-id <boss id>) --destination-id <id>
   MakeNewDest --unit <alias> --type <rtmp|srt> --profile <profile> --stream-key <key> --ingress-url <url> [--name <name>]
   SelectZone  [--unit <alias>] --zone <alias>
 
 Options:
   --unit         Unit alias. Defaults to LOOK_FOR_UNIT from .env where supported.
+  --unit-id      Unit BOSS ID from ListUnits.
+  --destination-id Destination ID from ListDestinations.
   --zone         Zone alias. Defaults to NEW_ZONE_ALIAS from .env for SelectZone.
   --type         Destination type for MakeNewDest. Defaults to srt.
   --name         Destination name. Defaults to "API Example <timestamp>".
@@ -273,6 +297,9 @@ function parseArgs(argv: string[]) {
   const commandMap: Record<string, Command> = {
     listunits: 'ListUnits',
     listzones: 'ListZones',
+    listdestinations: 'ListDestinations',
+    destinationdetail: 'DestinationDetail',
+    setdestination: 'SetDestination',
     makenewdest: 'MakeNewDest',
     selectzone: 'SelectZone',
   };
@@ -305,8 +332,15 @@ function requireOption(options: Record<string, string>, name: string, fallback?:
 }
 
 function validateCommandOptions(command: Command, options: Record<string, string>) {
-  if (command === 'ListZones') {
+  if (command === 'ListZones' || command === 'ListDestinations') {
     requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+  } else if (command === 'DestinationDetail') {
+    requireOption(options, 'destination-id');
+  } else if (command === 'SetDestination') {
+    if (!option(options, 'unit') && !option(options, 'unit-id')) {
+      requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+    }
+    requireOption(options, 'destination-id');
   } else if (command === 'MakeNewDest') {
     requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
     const destinationType = option(options, 'type', 'srt')!.toLowerCase();
@@ -340,6 +374,7 @@ async function getApiContext(): Promise<ApiContext> {
   const bearer = await getBearerToken();
 
   const apiUrl = 'https://lu-central-api.liveu.tv/rest-v2/v2';
+  const coreWebUrl = 'https://lu-central.liveu.tv/luc/luc-core-web/rest/v2';
   const authHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${bearer}`,
@@ -351,7 +386,7 @@ async function getApiContext(): Promise<ApiContext> {
   if (!inventories?.length) throw new Error('No inventories returned for this user');
   const inventoryDbId = inventories[0].dbId;
 
-  return { apiUrl, authHeaders, inventoryDbId };
+  return { apiUrl, coreWebUrl, authHeaders, inventoryDbId };
 }
 
 async function findUnitByAlias(context: ApiContext, alias: string) {
@@ -362,6 +397,15 @@ async function findUnitByAlias(context: ApiContext, alias: string) {
     throw new Error(`No unit found with alias ${alias}. Available aliases: ${aliases.join(', ')}`);
   }
   return unit;
+}
+
+async function getUnitIdFromOptions(context: ApiContext, options: Record<string, string>) {
+  const unitId = option(options, 'unit-id');
+  if (unitId) return unitId;
+
+  const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+  const unit = await findUnitByAlias(context, unitAlias);
+  return unit.uid;
 }
 
 async function printUnitStatus(context: ApiContext, unit: UnitSummary) {
@@ -382,8 +426,42 @@ async function runListZones(context: ApiContext, options: Record<string, string>
   const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
   const unit = await findUnitByAlias(context, unitAlias);
   await printUnitStatus(context, unit);
-  const zones = await listSelectableZones(context.apiUrl, unit.uid, context.authHeaders);
-  console.log(JSON.stringify(zones, null, 2));
+  const selectableChannels = await listSelectableZones(context.apiUrl, unit.uid, context.authHeaders);
+  const rows = selectableChannels
+    .filter(channel => channel.type === 'virtual')
+    .map(channel => [channel.alias]);
+  printTable(['Zone'], rows);
+}
+
+async function runListDestinations(context: ApiContext, options: Record<string, string>) {
+  const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+  const unit = await findUnitByAlias(context, unitAlias);
+  await printUnitStatus(context, unit);
+  const selectableChannels = await listSelectableZones(context.apiUrl, unit.uid, context.authHeaders);
+  const rows = selectableChannels
+    .filter(channel => channel.type === 'destination')
+    .map(channel => [channel.alias]);
+  printTable(['Destination ID'], rows);
+}
+
+async function runDestinationDetail(context: ApiContext, options: Record<string, string>) {
+  const destinationId = requireOption(options, 'destination-id');
+  const destination = await getDestinationDetail(
+    context.coreWebUrl,
+    context.inventoryDbId,
+    destinationId,
+    context.authHeaders
+  );
+  console.log(JSON.stringify(destination, null, 2));
+}
+
+async function runSetDestination(context: ApiContext, options: Record<string, string>) {
+  const unitId = await getUnitIdFromOptions(context, options);
+  const destinationId = Number(requireOption(options, 'destination-id'));
+  if (!Number.isInteger(destinationId)) throw new UsageError('--destination-id must be a number');
+
+  await setUnitDestination(context.apiUrl, unitId, context.authHeaders, destinationId);
+  console.log(`Set unit ${unitId} destination to ${destinationId}`);
 }
 
 async function runMakeNewDest(context: ApiContext, options: Record<string, string>) {
@@ -446,6 +524,9 @@ async function main() {
   const context = await getApiContext();
   if (command === 'ListUnits') await runListUnits(context);
   else if (command === 'ListZones') await runListZones(context, options);
+  else if (command === 'ListDestinations') await runListDestinations(context, options);
+  else if (command === 'DestinationDetail') await runDestinationDetail(context, options);
+  else if (command === 'SetDestination') await runSetDestination(context, options);
   else if (command === 'MakeNewDest') await runMakeNewDest(context, options);
   else if (command === 'SelectZone') await runSelectZone(context, options);
 }
