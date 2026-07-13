@@ -2,6 +2,8 @@
 
 This repository contains small example scripts for controlling LiveU Solo units through the LU-Central API at `lu-central.liveu.tv`.
 
+**PLEASE NOTE** all use of the lu-central API requires prior authorization from LiveU and an Application ID included in each header.  Please contact LiveU support if you are interested in using the LiveU Solo API in order to receive an Application ID.
+
 Each language example is intended to show the same core workflow:
 
 - Authenticate with LU-Central.
