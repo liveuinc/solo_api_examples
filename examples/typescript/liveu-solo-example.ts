@@ -1,29 +1,7 @@
 /**
- * LiveU Central API example using TypeScript + ts-node
+ * LiveU Solo API example using TypeScript + ts-node
  * ----------------------------------------------------
- * What you get:
- *  - Clean login flow (SSO token -> bearer token)
- *  - Strongly-typed helpers where useful and robust fetch wrapper
- *  - Debug logging with automatic redaction of secrets
- *  - Utilities to create an RTMP destination and set a unit's zone
- *
- * Quick start (one-time):
- *   npm init -y
- *   npm i -D typescript ts-node @types/node
- *   npx tsc --init --target ES2022 --module ESNext --moduleResolution node --esModuleInterop --skipLibCheck true
- *
- * Put a .env in the project root with:
- *   API_USERNAME=...
- *   API_PASSWORD=...
- *   API_KEY=...
- *   APP_ID=...
- *   LOOK_FOR_UNIT=Stream_Tools_Demo
- *   NEW_ZONE_ALIAS=UK_London
- *   DEBUG_REQUESTS=1
- *   DEBUG_SHOW_SECRETS=0
- *
- * Run:
- *   npx ts-node luctest2.ts
+ * See README.md in this directory for setup and run instructions.
  */
 
 import 'dotenv/config';

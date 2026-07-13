@@ -1,0 +1,26 @@
+{
+  "name": "liveu-solo-typescript-example",
+  "version": "1.0.0",
+  "description": "TypeScript example for controlling LiveU Solo units through the LU-Central API.",
+  "main": "liveu-solo-example.ts",
+  "scripts": {
+    "start": "ts-node liveu-solo-example.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "liveu",
+    "lu-central",
+    "api",
+    "typescript"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^24.6.2",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3"
+  }
+}
