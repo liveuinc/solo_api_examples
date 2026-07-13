@@ -27,15 +27,60 @@ Required values:
 
 Optional values:
 
-- `LOOK_FOR_UNIT`: Unit alias to control. Defaults to `Stream_Tools_Demo`.
-- `NEW_ZONE_ALIAS`: Zone alias used when the zone demo is enabled. Defaults to `UK_London`.
+- `LOOK_FOR_UNIT`: Default unit alias for commands that accept `--unit`.
+- `NEW_ZONE_ALIAS`: Default zone alias for `SelectZone`.
 - `DEBUG_REQUESTS`: Set to `1` to log requests and responses.
 - `DEBUG_SHOW_SECRETS`: Set to `1` to show secret values in debug logs. Leave this off for normal use.
 
-## Run
+## Commands
 
 ```sh
-npm start
+npm start -- <command> [options]
 ```
 
-The script currently authenticates, finds the requested unit, checks its status, and includes demo toggles for destination creation/selection and zone selection.
+Command names are case-insensitive.
+
+### ListUnits
+
+Lists the units in the first inventory returned for the API user.
+
+```sh
+npm start -- ListUnits
+```
+
+### ListZones
+
+Lists selectable zones for a unit.
+
+```sh
+npm start -- ListZones --unit Stream_Tools_Demo
+```
+
+If `--unit` is omitted, the script uses `LOOK_FOR_UNIT` from `.env`.
+
+### MakeNewDest
+
+Creates a new destination and selects it on the unit.
+
+```sh
+npm start -- MakeNewDest --unit Stream_Tools_Demo --type srt --profile "SRT-Out solo h265 1080p25/30" --stream-key "stream-key-or-id" --ingress-url "srt://example.com:8080"
+```
+
+Options:
+
+- `--unit`: Unit alias. Defaults to `LOOK_FOR_UNIT` from `.env`.
+- `--type`: `srt` or `rtmp`. Defaults to `srt`.
+- `--name`: Destination name. Defaults to a timestamped `API Example ...` name.
+- `--profile`: Streaming profile name.
+- `--stream-key`: Stream key or stream ID.
+- `--ingress-url`: RTMP or SRT ingest URL.
+
+### SelectZone
+
+Selects a zone for a unit.
+
+```sh
+npm start -- SelectZone --unit Stream_Tools_Demo --zone UK_London
+```
+
+If `--unit` or `--zone` is omitted, the script uses `LOOK_FOR_UNIT` or `NEW_ZONE_ALIAS` from `.env`.

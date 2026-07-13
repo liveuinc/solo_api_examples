@@ -37,6 +37,17 @@ interface UnitStatus {
   [k: string]: unknown;
 }
 
+type Command = 'ListUnits' | 'ListZones' | 'MakeNewDest' | 'SelectZone';
+type DestinationType = 'rtmp' | 'srt';
+
+interface ApiContext {
+  apiUrl: string;
+  authHeaders: Record<string, string>;
+  inventoryDbId: number;
+}
+
+class UsageError extends Error {}
+
 const DEBUG_REQUESTS = process.env.DEBUG_REQUESTS === '1';
 const DEBUG_SHOW_SECRETS = process.env.DEBUG_SHOW_SECRETS === '1';
 
@@ -235,7 +246,97 @@ async function setZone(apiUrl: string, uid: string, headers: Record<string, stri
   return makeRequest<any>(url, 'PUT', headers, body);
 }
 
-async function main() {
+function usage() {
+  console.log(`
+Usage:
+  npm start -- <command> [options]
+
+Commands:
+  ListUnits
+  ListZones   [--unit <alias>]
+  MakeNewDest --unit <alias> --type <rtmp|srt> --profile <profile> --stream-key <key> --ingress-url <url> [--name <name>]
+  SelectZone  [--unit <alias>] --zone <alias>
+
+Options:
+  --unit         Unit alias. Defaults to LOOK_FOR_UNIT from .env where supported.
+  --zone         Zone alias. Defaults to NEW_ZONE_ALIAS from .env for SelectZone.
+  --type         Destination type for MakeNewDest. Defaults to srt.
+  --name         Destination name. Defaults to "API Example <timestamp>".
+  --profile      Streaming profile name.
+  --stream-key   Stream key or stream ID.
+  --ingress-url  RTMP or SRT ingest URL.
+`);
+}
+
+function parseArgs(argv: string[]) {
+  const commandInput = argv[0];
+  const commandMap: Record<string, Command> = {
+    listunits: 'ListUnits',
+    listzones: 'ListZones',
+    makenewdest: 'MakeNewDest',
+    selectzone: 'SelectZone',
+  };
+  const command = commandInput ? commandMap[commandInput.toLowerCase()] : undefined;
+  const options: Record<string, string> = {};
+
+  for (let i = 1; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) throw new UsageError(`Unexpected argument: ${arg}`);
+
+    const key = arg.slice(2);
+    const value = argv[i + 1];
+    if (!value || value.startsWith('--')) throw new UsageError(`Missing value for --${key}`);
+
+    options[key] = value;
+    i += 1;
+  }
+
+  return { command, options };
+}
+
+function option(options: Record<string, string>, name: string, fallback?: string) {
+  return options[name] || fallback;
+}
+
+function requireOption(options: Record<string, string>, name: string, fallback?: string) {
+  const value = option(options, name, fallback);
+  if (!value) throw new UsageError(`Missing required option --${name}`);
+  return value;
+}
+
+function validateCommandOptions(command: Command, options: Record<string, string>) {
+  if (command === 'ListZones') {
+    requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+  } else if (command === 'MakeNewDest') {
+    requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+    const destinationType = option(options, 'type', 'srt')!.toLowerCase();
+    if (destinationType !== 'rtmp' && destinationType !== 'srt') {
+      throw new UsageError('--type must be either rtmp or srt');
+    }
+    requireOption(options, 'profile');
+    requireOption(options, 'stream-key');
+    requireOption(options, 'ingress-url');
+  } else if (command === 'SelectZone') {
+    requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+    requireOption(options, 'zone', process.env.NEW_ZONE_ALIAS);
+  }
+}
+
+function printTable(headers: string[], rows: string[][], rightAlignedColumns = new Set<number>()) {
+  const widths = headers.map((header, index) => {
+    const rowWidths = rows.map(row => row[index]?.length ?? 0);
+    return Math.max(header.length, ...rowWidths);
+  });
+  const formatRow = (row: string[]) => row
+    .map((cell, index) => rightAlignedColumns.has(index) ? cell.padStart(widths[index]) : cell.padEnd(widths[index]))
+    .join('  ');
+
+  console.log(formatRow(headers));
+  console.log(widths.map(width => '-'.repeat(width)).join('  '));
+  for (const row of rows) console.log(formatRow(row));
+}
+
+async function getApiContext(): Promise<ApiContext> {
   const bearer = await getBearerToken();
 
   const apiUrl = 'https://lu-central-api.liveu.tv/rest-v2/v2';
@@ -250,72 +351,107 @@ async function main() {
   if (!inventories?.length) throw new Error('No inventories returned for this user');
   const inventoryDbId = inventories[0].dbId;
 
-  const units = await listUnits(apiUrl, inventoryDbId, authHeaders);
-  const lookForUnit = process.env.LOOK_FOR_UNIT || 'Stream_Tools_Demo';
-  const unit = units.find(u => u.alias === lookForUnit);
+  return { apiUrl, authHeaders, inventoryDbId };
+}
+
+async function findUnitByAlias(context: ApiContext, alias: string) {
+  const units = await listUnits(context.apiUrl, context.inventoryDbId, context.authHeaders);
+  const unit = units.find(u => u.alias === alias);
   if (!unit) {
-    console.log(`No unit found with alias ${lookForUnit}. Available aliases:`, units.map(u => u.alias).filter(Boolean));
+    const aliases = units.map(u => u.alias).filter(Boolean);
+    throw new Error(`No unit found with alias ${alias}. Available aliases: ${aliases.join(', ')}`);
+  }
+  return unit;
+}
+
+async function printUnitStatus(context: ApiContext, unit: UnitSummary) {
+  const status = await getUnitStatus(context.apiUrl, unit.uid, context.authHeaders);
+  console.log(`Unit ${unit.alias ?? unit.uid} availability: ${status.availability}`);
+  const videoState = status.applications?.video?.state;
+  if (videoState) console.log(`Video application state: ${videoState}`);
+  return status;
+}
+
+async function runListUnits(context: ApiContext) {
+  const units = await listUnits(context.apiUrl, context.inventoryDbId, context.authHeaders);
+  const rows = units.map(unit => [unit.alias ?? '(no alias)', unit.uid]);
+  printTable(['Alias', 'BOSS ID'], rows, new Set([1]));
+}
+
+async function runListZones(context: ApiContext, options: Record<string, string>) {
+  const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+  const unit = await findUnitByAlias(context, unitAlias);
+  await printUnitStatus(context, unit);
+  const zones = await listSelectableZones(context.apiUrl, unit.uid, context.authHeaders);
+  console.log(JSON.stringify(zones, null, 2));
+}
+
+async function runMakeNewDest(context: ApiContext, options: Record<string, string>) {
+  const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+  const destinationType = option(options, 'type', 'srt')!.toLowerCase() as DestinationType;
+
+  const profile = requireOption(options, 'profile');
+  const streamKey = requireOption(options, 'stream-key');
+  const ingressUrl = requireOption(options, 'ingress-url');
+  const uniqueSuffix = new Date().toISOString().replace(/[:.]/g, '-');
+  const destName = option(options, 'name', `API Example ${uniqueSuffix}`)!;
+  const unit = await findUnitByAlias(context, unitAlias);
+  await printUnitStatus(context, unit);
+
+  const dest = destinationType === 'rtmp'
+    ? await makeRtmpDestination(
+      context.apiUrl,
+      context.inventoryDbId,
+      context.authHeaders,
+      destName,
+      profile,
+      streamKey,
+      ingressUrl
+    )
+    : await makeSrtDestination(
+      context.apiUrl,
+      context.inventoryDbId,
+      context.authHeaders,
+      destName,
+      profile,
+      streamKey,
+      ingressUrl
+    );
+
+  const newDestId = dest?.id as number | undefined;
+  if (!newDestId) throw new Error('No Destination ID returned from create destination');
+  await setUnitDestination(context.apiUrl, unit.uid, context.authHeaders, newDestId);
+  console.log(`Created and selected destination ${newDestId}`);
+}
+
+async function runSelectZone(context: ApiContext, options: Record<string, string>) {
+  const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+  const zoneAlias = requireOption(options, 'zone', process.env.NEW_ZONE_ALIAS);
+  const unit = await findUnitByAlias(context, unitAlias);
+  await printUnitStatus(context, unit);
+  const zoneResult = await setZone(context.apiUrl, unit.uid, context.authHeaders, zoneAlias);
+  console.log('Set zone result:', zoneResult ?? '(no body)');
+}
+
+async function main() {
+  const { command, options } = parseArgs(process.argv.slice(2));
+  if (!command) {
+    usage();
+    process.exitCode = 1;
     return;
   }
 
-  const status = await getUnitStatus(apiUrl, unit.uid, authHeaders);
-  console.log(`\nUnit ${lookForUnit} availability: ${status.availability}`);
-  if (status.availability === 'online') {
-    const videoState = status.applications?.video?.state;
-    if (videoState) console.log(`Video application state: ${videoState}`);
-    else console.log('Unit online but idle.');
+  validateCommandOptions(command, options);
 
-    // === Demo toggles ===
-    const MAKE_NEW_DEST = true; // set true to create + select a new RTMP destination
-    const SELECT_NEW_ZONE = false; // set true to choose a new zone
-
-    if (MAKE_NEW_DEST) {
-    //   const uniqueSuffix = new Date().toISOString().replace(/[:.]/g, '-');
-    //   const destName = `API Example ${uniqueSuffix}`; // ensure uniqueness
-    //   const dest = await makeRtmpDestination(
-    //     apiUrl,
-    //     inventoryDbId,
-    //     authHeaders,
-    //     destName,
-    //     '1920 x 1080 Widescreen (16:9) 30 fps',
-    //     'apiexample',
-    //     'rtmp://tomcat.zivy.us/live'
-    //   );
-    //   const newDestId = dest?.id as number | undefined;
-    //   if (!newDestId) throw new Error('No Destination ID returned from create destination');
-    //   await setUnitDestination(apiUrl, unit.uid, authHeaders, newDestId);
-    //   console.log(`Destination set to ${newDestId}`);
-    // }
-      const uniqueSuffix = new Date().toISOString().replace(/[:.]/g, '-');
-      const destName = `API Example ${uniqueSuffix}`; // ensure uniqueness
-      const dest = await makeSrtDestination(
-        apiUrl,
-        inventoryDbId,
-        authHeaders,
-        destName,
-        'SRT-Out solo h265 1080p25/30',
-        'eu-irl/liveu_78670_A39t9A',
-        'srt://eu-irl.studio.liveu.tv:8080'
-      );
-      const newDestId = dest?.id as number | undefined;
-      if (!newDestId) throw new Error('No Destination ID returned from create destination');
-      await setUnitDestination(apiUrl, unit.uid, authHeaders, newDestId);
-      console.log(`Destination set to ${newDestId}`);
-    }
-
-    if (SELECT_NEW_ZONE) {
-      const zones = await listSelectableZones(apiUrl, unit.uid, authHeaders);
-      console.log('Selectable zones (light):', zones);
-      const newZone = process.env.NEW_ZONE_ALIAS || 'UK_London';
-      const zoneResult = await setZone(apiUrl, unit.uid, authHeaders, newZone);
-      console.log('Set zone result:', zoneResult ?? '(no body)');
-    }
-  } else {
-    console.log('Unit offline.');
-  }
+  const context = await getApiContext();
+  if (command === 'ListUnits') await runListUnits(context);
+  else if (command === 'ListZones') await runListZones(context, options);
+  else if (command === 'MakeNewDest') await runMakeNewDest(context, options);
+  else if (command === 'SelectZone') await runSelectZone(context, options);
 }
 
 main().catch(err => {
   console.error('\nFatal error:', err instanceof Error ? err.message : err);
+  if (err instanceof UsageError) usage();
   process.exitCode = 1;
 });

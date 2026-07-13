@@ -28,7 +28,7 @@ The TypeScript example uses Node.js, `ts-node`, and `dotenv`. It includes typed 
 cd examples/typescript
 npm install
 cp .env.example .env
-npm start
+npm start -- ListUnits
 ```
 
 ### Python 3
