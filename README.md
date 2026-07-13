@@ -35,4 +35,10 @@ npm start -- ListUnits
 
 Location: `examples/python3`
 
-Planned. This will be added as a parallel example using the same `.env`-based configuration and the same general LU-Central workflow.
+The Python 3 example mirrors the TypeScript commands and uses only the Python standard library, including a small local `.env` loader. It includes the same API workflows and optional debug logging with secret redaction.
+
+```sh
+cd examples/python3
+cp .env.example .env
+python3 liveu-solo-example.py ListUnits
+```
