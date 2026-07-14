@@ -199,7 +199,8 @@ async function listInventoryDestinations(apiUrl: string, inventoryDbId: number, 
 }
 
 async function listStreamProviders(apiUrl: string, authHeaders: Record<string, string>) {
-  return makeRequest<StreamProvider[]>(`${apiUrl}/streamProviders`, 'GET', authHeaders);
+  const url = `${apiUrl}/streamProviders?offset=0&limit=500&searchKey=domain&searchValue=solo`;
+  return makeRequest<StreamProvider[]>(url, 'GET', authHeaders);
 }
 
 async function listStreamProviderProfiles(apiUrl: string, providerId: string, authHeaders: Record<string, string>) {
@@ -291,7 +292,6 @@ Options:
   --unit-id      Unit BOSS ID from ListUnits.
   --provider-id  Provider ID from ListProviders.
   --provider-name Provider name from ListProviders.
-  --provider-filter Provider filter for ListProviders: all or solo. Defaults to all.
   --destination-id Destination ID from ListDestinations.
   --zone         Zone alias. Defaults to NEW_ZONE_ALIAS from .env for SelectZone.
   --type         Destination type for MakeNewDest. Defaults to srt.
@@ -344,12 +344,7 @@ function requireOption(options: Record<string, string>, name: string, fallback?:
 }
 
 function validateCommandOptions(command: Command, options: Record<string, string>) {
-  if (command === 'ListProviders') {
-    const providerFilter = option(options, 'provider-filter', 'all')!.toLowerCase();
-    if (providerFilter !== 'all' && providerFilter !== 'solo') {
-      throw new UsageError('--provider-filter must be either all or solo');
-    }
-  } else if (command === 'ListProviderProfiles') {
+  if (command === 'ListProviderProfiles') {
     if (!option(options, 'provider-id') && !option(options, 'provider-name')) {
       throw new UsageError('Missing required option --provider-id or --provider-name');
     }
@@ -444,13 +439,9 @@ async function runListUnits(context: ApiContext) {
   printTable(['Alias', 'BOSS ID'], rows, new Set([1]));
 }
 
-async function runListProviders(context: ApiContext, options: Record<string, string>) {
+async function runListProviders(context: ApiContext) {
   const providers = await listStreamProviders(context.apiUrl, context.authHeaders);
-  const providerFilter = option(options, 'provider-filter', 'all')!.toLowerCase();
-  const visibleProviders = providerFilter === 'solo'
-    ? providers.filter(provider => provider.domain === 'solo')
-    : providers;
-  console.log(JSON.stringify(visibleProviders, null, 2));
+  console.log(JSON.stringify(providers, null, 2));
 }
 
 async function getProviderIdFromOptions(context: ApiContext, options: Record<string, string>) {
@@ -565,7 +556,7 @@ async function main() {
 
   const context = await getApiContext();
   if (command === 'ListUnits') await runListUnits(context);
-  else if (command === 'ListProviders') await runListProviders(context, options);
+  else if (command === 'ListProviders') await runListProviders(context);
   else if (command === 'ListProviderProfiles') await runListProviderProfiles(context, options);
   else if (command === 'ListZones') await runListZones(context, options);
   else if (command === 'ListDestinations') await runListDestinations(context);

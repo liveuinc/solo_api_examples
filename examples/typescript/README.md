@@ -50,16 +50,10 @@ npm start -- ListUnits
 
 ### ListProviders
 
-Lists the stream providers that can be used when creating destinations.
+Lists the Solo stream providers that can be used when creating destinations.
 
 ```sh
 npm start -- ListProviders
-```
-
-Optionally filter to providers where `domain` is `solo`:
-
-```sh
-npm start -- ListProviders --provider-filter solo
 ```
 
 ### ListProviderProfiles

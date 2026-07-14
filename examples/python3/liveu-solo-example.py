@@ -163,7 +163,8 @@ def list_inventory_destinations(api_url: str, inventory_db_id: int, auth_headers
 
 
 def list_stream_providers(api_url: str, auth_headers: dict[str, str]) -> list[dict[str, Any]]:
-    result = make_request(f"{api_url}/streamProviders", "GET", auth_headers)
+    url = f"{api_url}/streamProviders?offset=0&limit=500&searchKey=domain&searchValue=solo"
+    result = make_request(url, "GET", auth_headers)
     return result if isinstance(result, list) else []
 
 
@@ -250,7 +251,6 @@ Options:
   --unit-id      Unit BOSS ID from ListUnits.
   --provider-id  Provider ID from ListProviders.
   --provider-name Provider name from ListProviders.
-  --provider-filter Provider filter for ListProviders: all or solo. Defaults to all.
   --destination-id Destination ID from ListDestinations.
   --zone         Zone alias. Defaults to NEW_ZONE_ALIAS from .env for SelectZone.
   --type         Destination type for MakeNewDest. Defaults to srt.
@@ -306,11 +306,7 @@ def require_option(options: dict[str, str], name: str, fallback: Optional[str] =
 
 
 def validate_command_options(command: str, options: dict[str, str]) -> None:
-    if command == "ListProviders":
-        provider_filter = require_option(options, "provider-filter", "all").lower()
-        if provider_filter not in {"all", "solo"}:
-            raise UsageError("--provider-filter must be either all or solo")
-    elif command == "ListProviderProfiles":
+    if command == "ListProviderProfiles":
         if not option(options, "provider-id") and not option(options, "provider-name"):
             raise UsageError("Missing required option --provider-id or --provider-name")
     elif command == "ListZones":
@@ -407,11 +403,9 @@ def run_list_units(context: ApiContext) -> None:
     print_table(["Alias", "BOSS ID"], rows, {1})
 
 
-def run_list_providers(context: ApiContext, options: dict[str, str]) -> None:
+def run_list_providers(context: ApiContext) -> None:
     providers = list_stream_providers(context.api_url, context.auth_headers)
-    provider_filter = require_option(options, "provider-filter", "all").lower()
-    visible_providers = [provider for provider in providers if provider.get("domain") == "solo"] if provider_filter == "solo" else providers
-    print(json.dumps(visible_providers, indent=2))
+    print(json.dumps(providers, indent=2))
 
 
 def get_provider_id_from_options(context: ApiContext, options: dict[str, str]) -> str:
@@ -526,7 +520,7 @@ def main() -> int:
         if command == "ListUnits":
             run_list_units(context)
         elif command == "ListProviders":
-            run_list_providers(context, options)
+            run_list_providers(context)
         elif command == "ListProviderProfiles":
             run_list_provider_profiles(context, options)
         elif command == "ListZones":

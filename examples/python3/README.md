@@ -44,12 +44,10 @@ python3 liveu-solo-example.py ListUnits
 
 ### ListProviders
 
-```sh
-python3 liveu-solo-example.py ListProviders
-```
+Lists the Solo stream providers that can be used when creating destinations.
 
 ```sh
-python3 liveu-solo-example.py ListProviders --provider-filter solo
+python3 liveu-solo-example.py ListProviders
 ```
 
 ### ListProviderProfiles
