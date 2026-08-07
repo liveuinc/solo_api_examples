@@ -215,6 +215,14 @@ def set_unit_destination(api_url: str, uid: str, headers: dict[str, str], destin
     make_request(url, "PUT", headers, {"solo": {"destination": destination_id}})
 
 
+def start_unit_stream(api_url: str, uid: str, headers: dict[str, str]) -> None:
+    make_request(f"{api_url}/units/{uid}/stream", "POST", headers)
+
+
+def stop_unit_stream(api_url: str, uid: str, headers: dict[str, str]) -> None:
+    make_request(f"{api_url}/units/{uid}/stream", "DELETE", headers)
+
+
 def list_selectable_zones(api_url: str, uid: str, headers: dict[str, str]) -> list[dict[str, Any]]:
     result = make_request(f"{api_url}/units/{uid}/selectableChannelsLight", "GET", headers)
     return result if isinstance(result, list) else []
@@ -243,6 +251,8 @@ Commands:
   ListDestinations
   DestinationDetail --destination-id <id>
   SetDestination (--unit <alias> | --unit-id <boss id>) --destination-id <id>
+  StartStream (--unit <alias> | --unit-id <boss id>)
+  StopStream  (--unit <alias> | --unit-id <boss id>)
   MakeNewDest --unit <alias> --provider-name <name> --profile <profile> --stream-key <key> --ingress-url <url> [--type <rtmp|srt>] [--name <name>]
   SelectZone  [--unit <alias>] --zone <alias>
 
@@ -272,6 +282,8 @@ def parse_args(argv: list[str]) -> tuple[Optional[str], dict[str, str]]:
         "listdestinations": "ListDestinations",
         "destinationdetail": "DestinationDetail",
         "setdestination": "SetDestination",
+        "startstream": "StartStream",
+        "stopstream": "StopStream",
         "makenewdest": "MakeNewDest",
         "selectzone": "SelectZone",
     }
@@ -317,6 +329,9 @@ def validate_command_options(command: str, options: dict[str, str]) -> None:
         if not option(options, "unit") and not option(options, "unit-id"):
             require_option(options, "unit", os.environ.get("LOOK_FOR_UNIT"))
         require_option(options, "destination-id")
+    elif command in {"StartStream", "StopStream"}:
+        if not option(options, "unit") and not option(options, "unit-id"):
+            require_option(options, "unit", os.environ.get("LOOK_FOR_UNIT"))
     elif command == "MakeNewDest":
         require_option(options, "unit", os.environ.get("LOOK_FOR_UNIT"))
         destination_type = require_option(options, "type", "srt").lower()
@@ -468,6 +483,18 @@ def run_set_destination(context: ApiContext, options: dict[str, str]) -> None:
     print(f"Set unit {unit_id} destination to {destination_id}")
 
 
+def run_start_stream(context: ApiContext, options: dict[str, str]) -> None:
+    unit_id = get_unit_id_from_options(context, options)
+    start_unit_stream(context.api_url, unit_id, context.auth_headers)
+    print(f"Started stream for unit {unit_id}")
+
+
+def run_stop_stream(context: ApiContext, options: dict[str, str]) -> None:
+    unit_id = get_unit_id_from_options(context, options)
+    stop_unit_stream(context.api_url, unit_id, context.auth_headers)
+    print(f"Stopped stream for unit {unit_id}")
+
+
 def run_make_new_dest(context: ApiContext, options: dict[str, str]) -> None:
     unit_alias = require_option(options, "unit", os.environ.get("LOOK_FOR_UNIT"))
     destination_type = require_option(options, "type", "srt").lower()
@@ -531,6 +558,10 @@ def main() -> int:
             run_destination_detail(context, options)
         elif command == "SetDestination":
             run_set_destination(context, options)
+        elif command == "StartStream":
+            run_start_stream(context, options)
+        elif command == "StopStream":
+            run_stop_stream(context, options)
         elif command == "MakeNewDest":
             run_make_new_dest(context, options)
         elif command == "SelectZone":

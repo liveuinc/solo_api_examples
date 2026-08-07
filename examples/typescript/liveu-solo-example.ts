@@ -68,6 +68,8 @@ type Command =
   | 'ListDestinations'
   | 'DestinationDetail'
   | 'SetDestination'
+  | 'StartStream'
+  | 'StopStream'
   | 'MakeNewDest'
   | 'SelectZone';
 type DestinationType = 'rtmp' | 'srt';
@@ -254,6 +256,14 @@ async function setUnitDestination(apiUrl: string, uid: string, headers: Record<s
   await makeRequest<void>(url, 'PUT', headers, body);
 }
 
+async function startUnitStream(apiUrl: string, uid: string, headers: Record<string, string>) {
+  await makeRequest<void>(`${apiUrl}/units/${uid}/stream`, 'POST', headers);
+}
+
+async function stopUnitStream(apiUrl: string, uid: string, headers: Record<string, string>) {
+  await makeRequest<void>(`${apiUrl}/units/${uid}/stream`, 'DELETE', headers);
+}
+
 async function listSelectableZones(apiUrl: string, uid: string, headers: Record<string, string>) {
   const url = `${apiUrl}/units/${uid}/selectableChannelsLight`;
   return makeRequest<SelectableChannel[]>(url, 'GET', headers);
@@ -284,6 +294,8 @@ Commands:
   ListDestinations
   DestinationDetail --destination-id <id>
   SetDestination (--unit <alias> | --unit-id <boss id>) --destination-id <id>
+  StartStream (--unit <alias> | --unit-id <boss id>)
+  StopStream  (--unit <alias> | --unit-id <boss id>)
   MakeNewDest --unit <alias> --provider-name <name> --profile <profile> --stream-key <key> --ingress-url <url> [--type <rtmp|srt>] [--name <name>]
   SelectZone  [--unit <alias>] --zone <alias>
 
@@ -312,6 +324,8 @@ function parseArgs(argv: string[]) {
     listdestinations: 'ListDestinations',
     destinationdetail: 'DestinationDetail',
     setdestination: 'SetDestination',
+    startstream: 'StartStream',
+    stopstream: 'StopStream',
     makenewdest: 'MakeNewDest',
     selectzone: 'SelectZone',
   };
@@ -357,6 +371,10 @@ function validateCommandOptions(command: Command, options: Record<string, string
       requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
     }
     requireOption(options, 'destination-id');
+  } else if (command === 'StartStream' || command === 'StopStream') {
+    if (!option(options, 'unit') && !option(options, 'unit-id')) {
+      requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+    }
   } else if (command === 'MakeNewDest') {
     requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
     const destinationType = option(options, 'type', 'srt')!.toLowerCase();
@@ -504,6 +522,18 @@ async function runSetDestination(context: ApiContext, options: Record<string, st
   console.log(`Set unit ${unitId} destination to ${destinationId}`);
 }
 
+async function runStartStream(context: ApiContext, options: Record<string, string>) {
+  const unitId = await getUnitIdFromOptions(context, options);
+  await startUnitStream(context.apiUrl, unitId, context.authHeaders);
+  console.log(`Started stream for unit ${unitId}`);
+}
+
+async function runStopStream(context: ApiContext, options: Record<string, string>) {
+  const unitId = await getUnitIdFromOptions(context, options);
+  await stopUnitStream(context.apiUrl, unitId, context.authHeaders);
+  console.log(`Stopped stream for unit ${unitId}`);
+}
+
 async function runMakeNewDest(context: ApiContext, options: Record<string, string>) {
   const unitAlias = requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
   const destinationType = option(options, 'type', 'srt')!.toLowerCase() as DestinationType;
@@ -562,6 +592,8 @@ async function main() {
   else if (command === 'ListDestinations') await runListDestinations(context);
   else if (command === 'DestinationDetail') await runDestinationDetail(context, options);
   else if (command === 'SetDestination') await runSetDestination(context, options);
+  else if (command === 'StartStream') await runStartStream(context, options);
+  else if (command === 'StopStream') await runStopStream(context, options);
   else if (command === 'MakeNewDest') await runMakeNewDest(context, options);
   else if (command === 'SelectZone') await runSelectZone(context, options);
 }

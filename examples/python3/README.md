@@ -88,6 +88,30 @@ python3 liveu-solo-example.py SetDestination --unit Stream_Tools_Demo --destinat
 python3 liveu-solo-example.py SetDestination --unit-id 123456 --destination-id 4361421
 ```
 
+### StartStream
+
+Starts video streaming for a unit. You can identify the unit by alias or by the BOSS ID shown by `ListUnits`.
+
+```sh
+python3 liveu-solo-example.py StartStream --unit Stream_Tools_Demo
+```
+
+```sh
+python3 liveu-solo-example.py StartStream --unit-id 123456
+```
+
+### StopStream
+
+Stops video streaming for a unit. You can identify the unit by alias or by the BOSS ID shown by `ListUnits`.
+
+```sh
+python3 liveu-solo-example.py StopStream --unit Stream_Tools_Demo
+```
+
+```sh
+python3 liveu-solo-example.py StopStream --unit-id 123456
+```
+
 ### MakeNewDest
 
 ```sh
