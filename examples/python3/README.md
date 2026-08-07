@@ -78,6 +78,32 @@ python3 liveu-solo-example.py ListDestinations
 python3 liveu-solo-example.py DestinationDetail --destination-id 4361421
 ```
 
+### Unit Status And Interfaces
+
+These commands dump raw JSON for status, configuration, bandwidth limits, and interface/modem details. Use `--unit-id` with the BOSS ID from `ListUnits`, or `--unit` with an alias. Interface commands default to `--port 0`.
+
+`UnitStatusFull` shows the full list of unit interfaces, including modem, eth, and wlan entries. Use each interface's `id` value as the `--port` value for the matching command. For example, `EthInterface` expects values like `eth0`, matching the eth interface `id` shown by `UnitStatusFull`; `WlanInterface` follows the same pattern. `ModemInterface` expects the modem number, such as `0` or `1`, matching how modems appear in `UnitStatusFull`.
+
+`EthInterface` and `WlanInterface` include the interface MAC address in their JSON responses, if you are looking for MAC addresses.
+
+```sh
+python3 liveu-solo-example.py UnitStatus --unit-id 123456
+python3 liveu-solo-example.py UnitStatusFull --unit-id 123456
+python3 liveu-solo-example.py UnitConfiguration --unit-id 123456
+python3 liveu-solo-example.py ModemInterface --unit-id 123456 --port 0
+python3 liveu-solo-example.py EthInterface --unit-id 123456 --port eth0
+python3 liveu-solo-example.py WlanInterface --unit-id 123456 --port wlan0
+python3 liveu-solo-example.py WlanNetworks --unit-id 123456 --port 0
+python3 liveu-solo-example.py WlanScan --unit-id 123456 --port 0
+python3 liveu-solo-example.py BwLimit --unit-id 123456
+python3 liveu-solo-example.py CellularBwLimit --unit-id 123456
+python3 liveu-solo-example.py TotalBwLimit --unit-id 123456
+```
+
+### Unit Audio Configuration
+
+`UnitConfiguration` contains an `audio` section with `numberOfChannels`. Use that value to check whether a unit is currently set to 2 or 4 audio channels. This applies only to SDI units.
+
 ### SetDestination
 
 ```sh

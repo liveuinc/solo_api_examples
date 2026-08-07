@@ -94,6 +94,32 @@ Displays the full destination detail JSON for a destination ID returned by `List
 npm start -- DestinationDetail --destination-id 4361421
 ```
 
+### Unit Status And Interfaces
+
+These commands dump raw JSON for status, configuration, bandwidth limits, and interface/modem details. Use `--unit-id` with the BOSS ID from `ListUnits`, or `--unit` with an alias. Interface commands default to `--port 0`.
+
+`UnitStatusFull` shows the full list of unit interfaces, including modem, eth, and wlan entries. Use each interface's `id` value as the `--port` value for the matching command. For example, `EthInterface` expects values like `eth0`, matching the eth interface `id` shown by `UnitStatusFull`; `WlanInterface` follows the same pattern. `ModemInterface` expects the modem number, such as `0` or `1`, matching how modems appear in `UnitStatusFull`.
+
+`EthInterface` and `WlanInterface` include the interface MAC address in their JSON responses, if you are looking for MAC addresses.
+
+```sh
+npm start -- UnitStatus --unit-id 123456
+npm start -- UnitStatusFull --unit-id 123456
+npm start -- UnitConfiguration --unit-id 123456
+npm start -- ModemInterface --unit-id 123456 --port 0
+npm start -- EthInterface --unit-id 123456 --port eth0
+npm start -- WlanInterface --unit-id 123456 --port wlan0
+npm start -- WlanNetworks --unit-id 123456 --port 0
+npm start -- WlanScan --unit-id 123456 --port 0
+npm start -- BwLimit --unit-id 123456
+npm start -- CellularBwLimit --unit-id 123456
+npm start -- TotalBwLimit --unit-id 123456
+```
+
+### Unit Audio Configuration
+
+`UnitConfiguration` contains an `audio` section with `numberOfChannels`. Use that value to check whether a unit is currently set to 2 or 4 audio channels. This applies only to SDI units.
+
 ### SetDestination
 
 Sets the selected destination for a unit. You can identify the unit by alias or by the BOSS ID shown by `ListUnits`.

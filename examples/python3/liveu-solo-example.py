@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Union
 from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 Json = Union[dict[str, Any], list[Any], str, int, float, bool, None]
@@ -177,6 +178,14 @@ def get_unit_status(api_url: str, uid: str, auth_headers: dict[str, str]) -> dic
     return result if isinstance(result, dict) else {}
 
 
+def get_unit_json(api_url: str, uid: str, path: str, auth_headers: dict[str, str]) -> Json:
+    return make_request(f"{api_url}/units/{uid}{path}", "GET", auth_headers)
+
+
+def post_unit_json(api_url: str, uid: str, path: str, auth_headers: dict[str, str]) -> Json:
+    return make_request(f"{api_url}/units/{uid}{path}", "POST", auth_headers)
+
+
 def make_stream_destination(
     api_url: str,
     inventory_db_id: int,
@@ -250,6 +259,17 @@ Commands:
   ListZones   [--unit <alias>]
   ListDestinations
   DestinationDetail --destination-id <id>
+  UnitStatus        (--unit <alias> | --unit-id <boss id>)
+  UnitStatusFull    (--unit <alias> | --unit-id <boss id>)
+  UnitConfiguration (--unit <alias> | --unit-id <boss id>)
+  ModemInterface    (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  EthInterface      (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  WlanInterface     (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  WlanNetworks      (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  WlanScan          (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  BwLimit           (--unit <alias> | --unit-id <boss id>)
+  CellularBwLimit   (--unit <alias> | --unit-id <boss id>)
+  TotalBwLimit      (--unit <alias> | --unit-id <boss id>)
   SetDestination (--unit <alias> | --unit-id <boss id>) --destination-id <id>
   StartStream (--unit <alias> | --unit-id <boss id>)
   StopStream  (--unit <alias> | --unit-id <boss id>)
@@ -262,6 +282,7 @@ Options:
   --provider-id  Provider ID from ListProviders.
   --provider-name Provider name from ListProviders.
   --destination-id Destination ID from ListDestinations.
+  --port         Interface port. Defaults to 0 for interface commands.
   --zone         Zone alias. Defaults to NEW_ZONE_ALIAS from .env for SelectZone.
   --type         Destination type for MakeNewDest. Defaults to srt.
   --name         Destination name. Defaults to "API Example <timestamp>".
@@ -281,6 +302,17 @@ def parse_args(argv: list[str]) -> tuple[Optional[str], dict[str, str]]:
         "listzones": "ListZones",
         "listdestinations": "ListDestinations",
         "destinationdetail": "DestinationDetail",
+        "unitstatus": "UnitStatus",
+        "unitstatusfull": "UnitStatusFull",
+        "unitconfiguration": "UnitConfiguration",
+        "modeminterface": "ModemInterface",
+        "ethinterface": "EthInterface",
+        "wlaninterface": "WlanInterface",
+        "wlannetworks": "WlanNetworks",
+        "wlanscan": "WlanScan",
+        "bwlimit": "BwLimit",
+        "cellularbwlimit": "CellularBwLimit",
+        "totalbwlimit": "TotalBwLimit",
         "setdestination": "SetDestination",
         "startstream": "StartStream",
         "stopstream": "StopStream",
@@ -318,6 +350,20 @@ def require_option(options: dict[str, str], name: str, fallback: Optional[str] =
 
 
 def validate_command_options(command: str, options: dict[str, str]) -> None:
+    unit_json_commands = {
+        "UnitStatus",
+        "UnitStatusFull",
+        "UnitConfiguration",
+        "ModemInterface",
+        "EthInterface",
+        "WlanInterface",
+        "WlanNetworks",
+        "WlanScan",
+        "BwLimit",
+        "CellularBwLimit",
+        "TotalBwLimit",
+    }
+
     if command == "ListProviderProfiles":
         if not option(options, "provider-id") and not option(options, "provider-name"):
             raise UsageError("Missing required option --provider-id or --provider-name")
@@ -330,6 +376,9 @@ def validate_command_options(command: str, options: dict[str, str]) -> None:
             require_option(options, "unit", os.environ.get("LOOK_FOR_UNIT"))
         require_option(options, "destination-id")
     elif command in {"StartStream", "StopStream"}:
+        if not option(options, "unit") and not option(options, "unit-id"):
+            require_option(options, "unit", os.environ.get("LOOK_FOR_UNIT"))
+    elif command in unit_json_commands:
         if not option(options, "unit") and not option(options, "unit-id"):
             require_option(options, "unit", os.environ.get("LOOK_FOR_UNIT"))
     elif command == "MakeNewDest":
@@ -472,6 +521,30 @@ def run_destination_detail(context: ApiContext, options: dict[str, str]) -> None
     print(json.dumps(destination, indent=2))
 
 
+def run_unit_json(context: ApiContext, options: dict[str, str], path: str, method: str = "GET") -> None:
+    unit_id = get_unit_id_from_options(context, options)
+    if method == "POST":
+        result = post_unit_json(context.api_url, unit_id, path, context.auth_headers)
+    else:
+        result = get_unit_json(context.api_url, unit_id, path, context.auth_headers)
+    print(json.dumps(result, indent=2))
+
+
+def run_unit_interface_json(context: ApiContext, options: dict[str, str], interface_type: str) -> None:
+    port = require_option(options, "port", "0")
+    run_unit_json(context, options, f"/interfaces/{interface_type}/{quote(port, safe='')}/config")
+
+
+def run_wlan_networks(context: ApiContext, options: dict[str, str]) -> None:
+    port = require_option(options, "port", "0")
+    run_unit_json(context, options, f"/interfaces/wlan/{quote(port, safe='')}/wifi")
+
+
+def run_wlan_scan(context: ApiContext, options: dict[str, str]) -> None:
+    port = require_option(options, "port", "0")
+    run_unit_json(context, options, f"/interfaces/wlan/{quote(port, safe='')}/wifi/scan", "POST")
+
+
 def run_set_destination(context: ApiContext, options: dict[str, str]) -> None:
     unit_id = get_unit_id_from_options(context, options)
     destination_id_text = require_option(options, "destination-id")
@@ -556,6 +629,28 @@ def main() -> int:
             run_list_destinations(context)
         elif command == "DestinationDetail":
             run_destination_detail(context, options)
+        elif command == "UnitStatus":
+            run_unit_json(context, options, "/status")
+        elif command == "UnitStatusFull":
+            run_unit_json(context, options, "/status/full")
+        elif command == "UnitConfiguration":
+            run_unit_json(context, options, "/configuration")
+        elif command == "ModemInterface":
+            run_unit_interface_json(context, options, "modem")
+        elif command == "EthInterface":
+            run_unit_interface_json(context, options, "eth")
+        elif command == "WlanInterface":
+            run_unit_interface_json(context, options, "wlan")
+        elif command == "WlanNetworks":
+            run_wlan_networks(context, options)
+        elif command == "WlanScan":
+            run_wlan_scan(context, options)
+        elif command == "BwLimit":
+            run_unit_json(context, options, "/bwLimitation")
+        elif command == "CellularBwLimit":
+            run_unit_json(context, options, "/bwLimitation/cellular")
+        elif command == "TotalBwLimit":
+            run_unit_json(context, options, "/bwLimitation/total")
         elif command == "SetDestination":
             run_set_destination(context, options)
         elif command == "StartStream":

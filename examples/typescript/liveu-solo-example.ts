@@ -67,6 +67,17 @@ type Command =
   | 'ListZones'
   | 'ListDestinations'
   | 'DestinationDetail'
+  | 'UnitStatus'
+  | 'UnitStatusFull'
+  | 'UnitConfiguration'
+  | 'ModemInterface'
+  | 'EthInterface'
+  | 'WlanInterface'
+  | 'WlanNetworks'
+  | 'WlanScan'
+  | 'BwLimit'
+  | 'CellularBwLimit'
+  | 'TotalBwLimit'
   | 'SetDestination'
   | 'StartStream'
   | 'StopStream'
@@ -214,6 +225,14 @@ async function getUnitStatus(apiUrl: string, uid: string, authHeaders: Record<st
   return makeRequest<UnitStatus>(url, 'GET', authHeaders);
 }
 
+async function getUnitJson(apiUrl: string, uid: string, path: string, authHeaders: Record<string, string>) {
+  return makeRequest<Json>(`${apiUrl}/units/${uid}${path}`, 'GET', authHeaders);
+}
+
+async function postUnitJson(apiUrl: string, uid: string, path: string, authHeaders: Record<string, string>) {
+  return makeRequest<Json>(`${apiUrl}/units/${uid}${path}`, 'POST', authHeaders);
+}
+
 async function makeStreamDestination(
   apiUrl: string,
   inventoryDbId: number,
@@ -293,6 +312,17 @@ Commands:
   ListZones   [--unit <alias>]
   ListDestinations
   DestinationDetail --destination-id <id>
+  UnitStatus        (--unit <alias> | --unit-id <boss id>)
+  UnitStatusFull    (--unit <alias> | --unit-id <boss id>)
+  UnitConfiguration (--unit <alias> | --unit-id <boss id>)
+  ModemInterface    (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  EthInterface      (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  WlanInterface     (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  WlanNetworks      (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  WlanScan          (--unit <alias> | --unit-id <boss id>) [--port <port>]
+  BwLimit           (--unit <alias> | --unit-id <boss id>)
+  CellularBwLimit   (--unit <alias> | --unit-id <boss id>)
+  TotalBwLimit      (--unit <alias> | --unit-id <boss id>)
   SetDestination (--unit <alias> | --unit-id <boss id>) --destination-id <id>
   StartStream (--unit <alias> | --unit-id <boss id>)
   StopStream  (--unit <alias> | --unit-id <boss id>)
@@ -305,6 +335,7 @@ Options:
   --provider-id  Provider ID from ListProviders.
   --provider-name Provider name from ListProviders.
   --destination-id Destination ID from ListDestinations.
+  --port         Interface port. Defaults to 0 for interface commands.
   --zone         Zone alias. Defaults to NEW_ZONE_ALIAS from .env for SelectZone.
   --type         Destination type for MakeNewDest. Defaults to srt.
   --name         Destination name. Defaults to "API Example <timestamp>".
@@ -323,6 +354,17 @@ function parseArgs(argv: string[]) {
     listzones: 'ListZones',
     listdestinations: 'ListDestinations',
     destinationdetail: 'DestinationDetail',
+    unitstatus: 'UnitStatus',
+    unitstatusfull: 'UnitStatusFull',
+    unitconfiguration: 'UnitConfiguration',
+    modeminterface: 'ModemInterface',
+    ethinterface: 'EthInterface',
+    wlaninterface: 'WlanInterface',
+    wlannetworks: 'WlanNetworks',
+    wlanscan: 'WlanScan',
+    bwlimit: 'BwLimit',
+    cellularbwlimit: 'CellularBwLimit',
+    totalbwlimit: 'TotalBwLimit',
     setdestination: 'SetDestination',
     startstream: 'StartStream',
     stopstream: 'StopStream',
@@ -358,6 +400,20 @@ function requireOption(options: Record<string, string>, name: string, fallback?:
 }
 
 function validateCommandOptions(command: Command, options: Record<string, string>) {
+  const unitJsonCommands = new Set<Command>([
+    'UnitStatus',
+    'UnitStatusFull',
+    'UnitConfiguration',
+    'ModemInterface',
+    'EthInterface',
+    'WlanInterface',
+    'WlanNetworks',
+    'WlanScan',
+    'BwLimit',
+    'CellularBwLimit',
+    'TotalBwLimit',
+  ]);
+
   if (command === 'ListProviderProfiles') {
     if (!option(options, 'provider-id') && !option(options, 'provider-name')) {
       throw new UsageError('Missing required option --provider-id or --provider-name');
@@ -372,6 +428,10 @@ function validateCommandOptions(command: Command, options: Record<string, string
     }
     requireOption(options, 'destination-id');
   } else if (command === 'StartStream' || command === 'StopStream') {
+    if (!option(options, 'unit') && !option(options, 'unit-id')) {
+      requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
+    }
+  } else if (unitJsonCommands.has(command)) {
     if (!option(options, 'unit') && !option(options, 'unit-id')) {
       requireOption(options, 'unit', process.env.LOOK_FOR_UNIT);
     }
@@ -513,6 +573,29 @@ async function runDestinationDetail(context: ApiContext, options: Record<string,
   console.log(JSON.stringify(destination, null, 2));
 }
 
+async function runUnitJson(context: ApiContext, options: Record<string, string>, path: string, method: 'GET' | 'POST' = 'GET') {
+  const unitId = await getUnitIdFromOptions(context, options);
+  const result = method === 'POST'
+    ? await postUnitJson(context.apiUrl, unitId, path, context.authHeaders)
+    : await getUnitJson(context.apiUrl, unitId, path, context.authHeaders);
+  console.log(JSON.stringify(result, null, 2));
+}
+
+async function runUnitInterfaceJson(context: ApiContext, options: Record<string, string>, interfaceType: 'eth' | 'modem' | 'wlan') {
+  const port = option(options, 'port', '0');
+  await runUnitJson(context, options, `/interfaces/${interfaceType}/${encodeURIComponent(port!)}/config`);
+}
+
+async function runWlanNetworks(context: ApiContext, options: Record<string, string>) {
+  const port = option(options, 'port', '0');
+  await runUnitJson(context, options, `/interfaces/wlan/${encodeURIComponent(port!)}/wifi`);
+}
+
+async function runWlanScan(context: ApiContext, options: Record<string, string>) {
+  const port = option(options, 'port', '0');
+  await runUnitJson(context, options, `/interfaces/wlan/${encodeURIComponent(port!)}/wifi/scan`, 'POST');
+}
+
 async function runSetDestination(context: ApiContext, options: Record<string, string>) {
   const unitId = await getUnitIdFromOptions(context, options);
   const destinationId = Number(requireOption(options, 'destination-id'));
@@ -591,6 +674,17 @@ async function main() {
   else if (command === 'ListZones') await runListZones(context, options);
   else if (command === 'ListDestinations') await runListDestinations(context);
   else if (command === 'DestinationDetail') await runDestinationDetail(context, options);
+  else if (command === 'UnitStatus') await runUnitJson(context, options, '/status');
+  else if (command === 'UnitStatusFull') await runUnitJson(context, options, '/status/full');
+  else if (command === 'UnitConfiguration') await runUnitJson(context, options, '/configuration');
+  else if (command === 'ModemInterface') await runUnitInterfaceJson(context, options, 'modem');
+  else if (command === 'EthInterface') await runUnitInterfaceJson(context, options, 'eth');
+  else if (command === 'WlanInterface') await runUnitInterfaceJson(context, options, 'wlan');
+  else if (command === 'WlanNetworks') await runWlanNetworks(context, options);
+  else if (command === 'WlanScan') await runWlanScan(context, options);
+  else if (command === 'BwLimit') await runUnitJson(context, options, '/bwLimitation');
+  else if (command === 'CellularBwLimit') await runUnitJson(context, options, '/bwLimitation/cellular');
+  else if (command === 'TotalBwLimit') await runUnitJson(context, options, '/bwLimitation/total');
   else if (command === 'SetDestination') await runSetDestination(context, options);
   else if (command === 'StartStream') await runStartStream(context, options);
   else if (command === 'StopStream') await runStopStream(context, options);
