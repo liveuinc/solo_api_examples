@@ -182,6 +182,11 @@ def get_unit_json(api_url: str, uid: str, path: str, auth_headers: dict[str, str
     return make_request(f"{api_url}/units/{uid}{path}", "GET", auth_headers)
 
 
+def get_unit_status_full(api_url: str, uid: str, auth_headers: dict[str, str]) -> dict[str, Any]:
+    result = make_request(f"{api_url}/units/{uid}/status/full", "GET", auth_headers)
+    return result if isinstance(result, dict) else {}
+
+
 def post_unit_json(api_url: str, uid: str, path: str, auth_headers: dict[str, str]) -> Json:
     return make_request(f"{api_url}/units/{uid}{path}", "POST", auth_headers)
 
@@ -261,6 +266,7 @@ Commands:
   DestinationDetail --destination-id <id>
   UnitStatus        (--unit <alias> | --unit-id <boss id>)
   UnitStatusFull    (--unit <alias> | --unit-id <boss id>)
+  SignalQuality     (--unit <alias> | --unit-id <boss id>)
   UnitConfiguration (--unit <alias> | --unit-id <boss id>)
   ModemInterface    (--unit <alias> | --unit-id <boss id>) [--port <port>]
   EthInterface      (--unit <alias> | --unit-id <boss id>) [--port <port>]
@@ -304,6 +310,7 @@ def parse_args(argv: list[str]) -> tuple[Optional[str], dict[str, str]]:
         "destinationdetail": "DestinationDetail",
         "unitstatus": "UnitStatus",
         "unitstatusfull": "UnitStatusFull",
+        "signalquality": "SignalQuality",
         "unitconfiguration": "UnitConfiguration",
         "modeminterface": "ModemInterface",
         "ethinterface": "EthInterface",
@@ -353,6 +360,7 @@ def validate_command_options(command: str, options: dict[str, str]) -> None:
     unit_json_commands = {
         "UnitStatus",
         "UnitStatusFull",
+        "SignalQuality",
         "UnitConfiguration",
         "ModemInterface",
         "EthInterface",
@@ -535,6 +543,27 @@ def run_unit_interface_json(context: ApiContext, options: dict[str, str], interf
     run_unit_json(context, options, f"/interfaces/{interface_type}/{quote(port, safe='')}/config")
 
 
+def run_signal_quality(context: ApiContext, options: dict[str, str]) -> None:
+    unit_id = get_unit_id_from_options(context, options)
+    status = get_unit_status_full(context.api_url, unit_id, context.auth_headers)
+    links = status.get("links") or []
+    if not links:
+        print(f"Unit {unit_id} reported no connections.")
+        return
+
+    rows = [
+        [
+            str(link.get("name") or link.get("id") or "(unnamed)"),
+            str(link.get("technology") or ""),
+            "yes" if link.get("connected") else "no",
+            str(link["downSignalQuality"]) if link.get("downSignalQuality") is not None else "",
+            str(link["upSignalQuality"]) if link.get("upSignalQuality") is not None else "",
+        ]
+        for link in links
+    ]
+    print_table(["Connection", "Technology", "Connected", "Down RSSI", "Up RSSI"], rows, {3, 4})
+
+
 def run_wlan_networks(context: ApiContext, options: dict[str, str]) -> None:
     port = require_option(options, "port", "0")
     run_unit_json(context, options, f"/interfaces/wlan/{quote(port, safe='')}/wifi")
@@ -633,6 +662,8 @@ def main() -> int:
             run_unit_json(context, options, "/status")
         elif command == "UnitStatusFull":
             run_unit_json(context, options, "/status/full")
+        elif command == "SignalQuality":
+            run_signal_quality(context, options)
         elif command == "UnitConfiguration":
             run_unit_json(context, options, "/configuration")
         elif command == "ModemInterface":

@@ -37,6 +37,27 @@ interface UnitStatus {
   [k: string]: unknown;
 }
 
+interface UnitLinkSub {
+  id?: string;
+  name?: string;
+  port?: string;
+  technology?: string;
+  activeSim?: string;
+  enabled?: boolean;
+  connected?: boolean;
+  downSignalQuality?: number;
+  upSignalQuality?: number;
+  downlinkKbps?: number;
+  uplinkKbps?: number;
+  currentlyRoaming?: boolean;
+  [k: string]: unknown;
+}
+
+interface UnitStatusFullJson {
+  links?: UnitLinkSub[];
+  [k: string]: unknown;
+}
+
 interface SelectableChannel {
   alias: string;
   type: 'destination' | 'virtual' | string;
@@ -69,6 +90,7 @@ type Command =
   | 'DestinationDetail'
   | 'UnitStatus'
   | 'UnitStatusFull'
+  | 'SignalQuality'
   | 'UnitConfiguration'
   | 'ModemInterface'
   | 'EthInterface'
@@ -229,6 +251,11 @@ async function getUnitJson(apiUrl: string, uid: string, path: string, authHeader
   return makeRequest<Json>(`${apiUrl}/units/${uid}${path}`, 'GET', authHeaders);
 }
 
+async function getUnitStatusFull(apiUrl: string, uid: string, authHeaders: Record<string, string>) {
+  const url = `${apiUrl}/units/${uid}/status/full`;
+  return makeRequest<UnitStatusFullJson>(url, 'GET', authHeaders);
+}
+
 async function postUnitJson(apiUrl: string, uid: string, path: string, authHeaders: Record<string, string>) {
   return makeRequest<Json>(`${apiUrl}/units/${uid}${path}`, 'POST', authHeaders);
 }
@@ -314,6 +341,7 @@ Commands:
   DestinationDetail --destination-id <id>
   UnitStatus        (--unit <alias> | --unit-id <boss id>)
   UnitStatusFull    (--unit <alias> | --unit-id <boss id>)
+  SignalQuality     (--unit <alias> | --unit-id <boss id>)
   UnitConfiguration (--unit <alias> | --unit-id <boss id>)
   ModemInterface    (--unit <alias> | --unit-id <boss id>) [--port <port>]
   EthInterface      (--unit <alias> | --unit-id <boss id>) [--port <port>]
@@ -356,6 +384,7 @@ function parseArgs(argv: string[]) {
     destinationdetail: 'DestinationDetail',
     unitstatus: 'UnitStatus',
     unitstatusfull: 'UnitStatusFull',
+    signalquality: 'SignalQuality',
     unitconfiguration: 'UnitConfiguration',
     modeminterface: 'ModemInterface',
     ethinterface: 'EthInterface',
@@ -403,6 +432,7 @@ function validateCommandOptions(command: Command, options: Record<string, string
   const unitJsonCommands = new Set<Command>([
     'UnitStatus',
     'UnitStatusFull',
+    'SignalQuality',
     'UnitConfiguration',
     'ModemInterface',
     'EthInterface',
@@ -586,6 +616,29 @@ async function runUnitInterfaceJson(context: ApiContext, options: Record<string,
   await runUnitJson(context, options, `/interfaces/${interfaceType}/${encodeURIComponent(port!)}/config`);
 }
 
+async function runSignalQuality(context: ApiContext, options: Record<string, string>) {
+  const unitId = await getUnitIdFromOptions(context, options);
+  const status = await getUnitStatusFull(context.apiUrl, unitId, context.authHeaders);
+  const links = status.links ?? [];
+  if (!links.length) {
+    console.log(`Unit ${unitId} reported no connections.`);
+    return;
+  }
+
+  const rows = links.map(link => [
+    link.name ?? link.id ?? '(unnamed)',
+    link.technology ?? '',
+    link.connected ? 'yes' : 'no',
+    link.downSignalQuality !== undefined ? String(link.downSignalQuality) : '',
+    link.upSignalQuality !== undefined ? String(link.upSignalQuality) : '',
+  ]);
+  printTable(
+    ['Connection', 'Technology', 'Connected', 'Down RSSI', 'Up RSSI'],
+    rows,
+    new Set([3, 4])
+  );
+}
+
 async function runWlanNetworks(context: ApiContext, options: Record<string, string>) {
   const port = option(options, 'port', '0');
   await runUnitJson(context, options, `/interfaces/wlan/${encodeURIComponent(port!)}/wifi`);
@@ -676,6 +729,7 @@ async function main() {
   else if (command === 'DestinationDetail') await runDestinationDetail(context, options);
   else if (command === 'UnitStatus') await runUnitJson(context, options, '/status');
   else if (command === 'UnitStatusFull') await runUnitJson(context, options, '/status/full');
+  else if (command === 'SignalQuality') await runSignalQuality(context, options);
   else if (command === 'UnitConfiguration') await runUnitJson(context, options, '/configuration');
   else if (command === 'ModemInterface') await runUnitInterfaceJson(context, options, 'modem');
   else if (command === 'EthInterface') await runUnitInterfaceJson(context, options, 'eth');

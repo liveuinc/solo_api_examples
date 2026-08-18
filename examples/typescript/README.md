@@ -116,6 +116,14 @@ npm start -- CellularBwLimit --unit-id 123456
 npm start -- TotalBwLimit --unit-id 123456
 ```
 
+### SignalQuality
+
+Calls the same `/status/full` endpoint as `UnitStatusFull`, then parses its `links` array into a table showing each connection's technology, connected state, and RSSI signal quality (`downSignalQuality` / `upSignalQuality`).
+
+```sh
+npm start -- SignalQuality --unit-id 123456
+```
+
 ### Unit Audio Configuration
 
 `UnitConfiguration` contains an `audio` section with `numberOfChannels`. Use that value to check whether a unit is currently set to 2 or 4 audio channels. This applies only to SDI units.
