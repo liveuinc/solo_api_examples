@@ -122,6 +122,19 @@ def basic_auth(username: Optional[str], password: Optional[str]) -> str:
     return f"Basic {token}"
 
 
+def key_auth_headers() -> dict[str, str]:
+    key = os.environ.get("CENTRAL_KEY")
+    secret = os.environ.get("CENTRAL_SECRET")
+    if not key or not secret:
+        raise RuntimeError("Missing CENTRAL_KEY or CENTRAL_SECRET")
+    return {
+        "Content-Type": "application/json",
+        "Authorization": f"luc-api-key {key}:{secret}",
+        "X-API-Key": os.environ.get("API_KEY", ""),
+        "Application-id": os.environ.get("APP_ID", ""),
+    }
+
+
 def get_bearer_token() -> str:
     url = "https://lu-central-api.liveu.tv/auth/login/token_grant"
 
@@ -295,12 +308,14 @@ Options:
   --profile      Streaming profile name.
   --stream-key   Stream key or stream ID.
   --ingress-url  RTMP or SRT ingest URL.
+  --auth-method  Authentication method: "password" (default) or "key". Defaults to AUTH_METHOD from .env if set.
+                 password: uses API_USERNAME/API_PASSWORD to fetch a bearer token.
+                 key: uses CENTRAL_KEY/CENTRAL_SECRET directly in every request, no token exchange.
 """
     )
 
 
 def parse_args(argv: list[str]) -> tuple[Optional[str], dict[str, str]]:
-    command_input = argv[0] if argv else None
     command_map = {
         "listunits": "ListUnits",
         "listproviders": "ListProviders",
@@ -326,22 +341,26 @@ def parse_args(argv: list[str]) -> tuple[Optional[str], dict[str, str]]:
         "makenewdest": "MakeNewDest",
         "selectzone": "SelectZone",
     }
-    command = command_map.get(command_input.lower()) if command_input else None
+
+    command_input: Optional[str] = None
     options: dict[str, str] = {}
 
-    index = 1
+    index = 0
     while index < len(argv):
         arg = argv[index]
-        if not arg.startswith("--"):
+        if arg.startswith("--"):
+            key = arg[2:]
+            if index + 1 >= len(argv) or argv[index + 1].startswith("--"):
+                raise UsageError(f"Missing value for --{key}")
+            options[key] = argv[index + 1]
+            index += 2
+        elif command_input is None:
+            command_input = arg
+            index += 1
+        else:
             raise UsageError(f"Unexpected argument: {arg}")
 
-        key = arg[2:]
-        if index + 1 >= len(argv) or argv[index + 1].startswith("--"):
-            raise UsageError(f"Missing value for --{key}")
-
-        options[key] = argv[index + 1]
-        index += 2
-
+    command = command_map.get(command_input.lower()) if command_input else None
     return command, options
 
 
@@ -354,6 +373,13 @@ def require_option(options: dict[str, str], name: str, fallback: Optional[str] =
     if not value:
         raise UsageError(f"Missing required option --{name}")
     return value
+
+
+def get_auth_method(options: dict[str, str]) -> str:
+    raw = (option(options, "auth-method", os.environ.get("AUTH_METHOD")) or "password").lower()
+    if raw not in {"password", "key"}:
+        raise UsageError("--auth-method must be either password or key")
+    return raw
 
 
 def validate_command_options(command: str, options: dict[str, str]) -> None:
@@ -422,16 +448,22 @@ def print_table(headers: list[str], rows: list[list[str]], right_aligned_columns
         print(format_row(row))
 
 
-def get_api_context() -> ApiContext:
-    bearer = get_bearer_token()
+def get_api_context(options: dict[str, str]) -> ApiContext:
+    auth_method = get_auth_method(options)
+
+    if auth_method == "key":
+        auth_headers = key_auth_headers()
+    else:
+        bearer = get_bearer_token()
+        auth_headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {bearer}",
+            "X-API-Key": os.environ.get("API_KEY", ""),
+            "Application-id": os.environ.get("APP_ID", ""),
+        }
+
     api_url = "https://lu-central-api.liveu.tv/rest-v2/v2"
     core_web_url = "https://lu-central.liveu.tv/luc/luc-core-web/rest/v2"
-    auth_headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {bearer}",
-        "X-API-Key": os.environ.get("API_KEY", ""),
-        "Application-id": os.environ.get("APP_ID", ""),
-    }
 
     inventories = list_inventories(api_url, auth_headers)
     if not inventories:
@@ -644,7 +676,7 @@ def main() -> int:
             return 1
 
         validate_command_options(command, options)
-        context = get_api_context()
+        context = get_api_context(options)
 
         if command == "ListUnits":
             run_list_units(context)

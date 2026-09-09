@@ -14,19 +14,39 @@ cp .env.example .env
 
 ## Environment
 
-Required values:
+Required values for the default `password` auth method:
 
 - `API_USERNAME`: LU-Central username.
 - `API_PASSWORD`: LU-Central password.
 - `API_KEY`: LU-Central API key.
 - `APP_ID`: LU-Central application ID.
 
+Required values for the `key` auth method:
+
+- `CENTRAL_KEY`: LU-Central key.
+- `CENTRAL_SECRET`: LU-Central secret.
+- `APP_ID`: LU-Central application ID.
+
 Optional values:
 
+- `AUTH_METHOD`: `password` (default) or `key`. Sets the default auth method; overridable per run with `--auth-method`.
 - `LOOK_FOR_UNIT`: Default unit alias for commands that accept `--unit`.
 - `NEW_ZONE_ALIAS`: Default zone alias for `SelectZone`.
 - `DEBUG_REQUESTS`: Set to `1` to log requests and responses.
 - `DEBUG_SHOW_SECRETS`: Set to `1` to show secret values in debug logs. Leave this off for normal use.
+
+## Authentication methods
+
+This example supports both LU-Central authentication methods so you can compare their behavior:
+
+- `password` (default): exchanges `API_USERNAME`/`API_PASSWORD` for an SSO token, then a bearer token, and sends it as `Authorization: Bearer <token>` along with `X-API-Key` and `Application-id`.
+- `key`: sends `CENTRAL_KEY`/`CENTRAL_SECRET` directly as `Authorization: luc-api-key {key}:{secret}` along with `Application-id` on every request — no token exchange, and no `X-API-Key` header. Note that a key/secret pair cannot be used to log in to LU-Central itself.
+
+Select the method with `--auth-method password` or `--auth-method key` on any command, or set `AUTH_METHOD` in `.env` to change the default:
+
+```sh
+python3 liveu-solo-example.py ListUnits --auth-method key
+```
 
 ## Commands
 

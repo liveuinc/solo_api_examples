@@ -106,6 +106,7 @@ type Command =
   | 'MakeNewDest'
   | 'SelectZone';
 type DestinationType = 'rtmp' | 'srt';
+type AuthMethod = 'password' | 'key';
 
 interface ApiContext {
   apiUrl: string;
@@ -218,6 +219,18 @@ async function getBearerToken(): Promise<string> {
   if (!bearer) throw new Error('Bearer token not found in second response');
 
   return bearer;
+}
+
+function keyAuthHeaders(): Record<string, string> {
+  const key = process.env.CENTRAL_KEY;
+  const secret = process.env.CENTRAL_SECRET;
+  if (!key || !secret) throw new Error('Missing CENTRAL_KEY or CENTRAL_SECRET');
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `luc-api-key ${key}:${secret}`,
+    'X-API-Key': process.env.API_KEY ?? '',
+    'Application-id': process.env.APP_ID ?? '',
+  };
 }
 
 async function listInventories(apiUrl: string, authHeaders: Record<string, string>) {
@@ -370,11 +383,13 @@ Options:
   --profile      Streaming profile name.
   --stream-key   Stream key or stream ID.
   --ingress-url  RTMP or SRT ingest URL.
+  --auth-method  Authentication method: "password" (default) or "key". Defaults to AUTH_METHOD from .env if set.
+                 password: uses API_USERNAME/API_PASSWORD to fetch a bearer token.
+                 key: uses CENTRAL_KEY/CENTRAL_SECRET directly in every request, no token exchange.
 `);
 }
 
 function parseArgs(argv: string[]) {
-  const commandInput = argv[0];
   const commandMap: Record<string, Command> = {
     listunits: 'ListUnits',
     listproviders: 'ListProviders',
@@ -400,21 +415,28 @@ function parseArgs(argv: string[]) {
     makenewdest: 'MakeNewDest',
     selectzone: 'SelectZone',
   };
-  const command = commandInput ? commandMap[commandInput.toLowerCase()] : undefined;
+
+  let commandInput: string | undefined;
   const options: Record<string, string> = {};
 
-  for (let i = 1; i < argv.length; i += 1) {
+  let i = 0;
+  while (i < argv.length) {
     const arg = argv[i];
-    if (!arg.startsWith('--')) throw new UsageError(`Unexpected argument: ${arg}`);
-
-    const key = arg.slice(2);
-    const value = argv[i + 1];
-    if (!value || value.startsWith('--')) throw new UsageError(`Missing value for --${key}`);
-
-    options[key] = value;
-    i += 1;
+    if (arg.startsWith('--')) {
+      const key = arg.slice(2);
+      const value = argv[i + 1];
+      if (!value || value.startsWith('--')) throw new UsageError(`Missing value for --${key}`);
+      options[key] = value;
+      i += 2;
+    } else if (commandInput === undefined) {
+      commandInput = arg;
+      i += 1;
+    } else {
+      throw new UsageError(`Unexpected argument: ${arg}`);
+    }
   }
 
+  const command = commandInput ? commandMap[commandInput.toLowerCase()] : undefined;
   return { command, options };
 }
 
@@ -426,6 +448,14 @@ function requireOption(options: Record<string, string>, name: string, fallback?:
   const value = option(options, name, fallback);
   if (!value) throw new UsageError(`Missing required option --${name}`);
   return value;
+}
+
+function getAuthMethod(options: Record<string, string>): AuthMethod {
+  const raw = (option(options, 'auth-method', process.env.AUTH_METHOD) ?? 'password').toLowerCase();
+  if (raw !== 'password' && raw !== 'key') {
+    throw new UsageError('--auth-method must be either password or key');
+  }
+  return raw;
 }
 
 function validateCommandOptions(command: Command, options: Record<string, string>) {
@@ -495,17 +525,24 @@ function printTable(headers: string[], rows: string[][], rightAlignedColumns = n
   for (const row of rows) console.log(formatRow(row));
 }
 
-async function getApiContext(): Promise<ApiContext> {
-  const bearer = await getBearerToken();
+async function getApiContext(options: Record<string, string>): Promise<ApiContext> {
+  const authMethod = getAuthMethod(options);
+
+  let authHeaders: Record<string, string>;
+  if (authMethod === 'key') {
+    authHeaders = keyAuthHeaders();
+  } else {
+    const bearer = await getBearerToken();
+    authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${bearer}`,
+      'X-API-Key': process.env.API_KEY ?? '',
+      'Application-id': process.env.APP_ID ?? '',
+    };
+  }
 
   const apiUrl = 'https://lu-central-api.liveu.tv/rest-v2/v2';
   const coreWebUrl = 'https://lu-central.liveu.tv/luc/luc-core-web/rest/v2';
-  const authHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${bearer}`,
-    'X-API-Key': process.env.API_KEY ?? '',
-    'Application-id': process.env.APP_ID ?? '',
-  };
 
   const inventories = await listInventories(apiUrl, authHeaders);
   if (!inventories?.length) throw new Error('No inventories returned for this user');
@@ -720,7 +757,7 @@ async function main() {
 
   validateCommandOptions(command, options);
 
-  const context = await getApiContext();
+  const context = await getApiContext(options);
   if (command === 'ListUnits') await runListUnits(context);
   else if (command === 'ListProviders') await runListProviders(context);
   else if (command === 'ListProviderProfiles') await runListProviderProfiles(context, options);
