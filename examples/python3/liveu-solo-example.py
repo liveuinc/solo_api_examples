@@ -56,6 +56,14 @@ load_dotenv()
 DEBUG_REQUESTS = os.environ.get("DEBUG_REQUESTS") == "1"
 DEBUG_SHOW_SECRETS = os.environ.get("DEBUG_SHOW_SECRETS") == "1"
 
+# Override in .env (CENTRAL_API_BASE_URL) to point at a non-production environment, e.g. staging.
+CENTRAL_API_BASE_URL = os.environ.get("CENTRAL_API_BASE_URL") or "https://lu-central-api.liveu.tv"
+
+# The path segment after the FQDN for the main REST API (API gateway routing can differ
+# per environment). Override in .env (CENTRAL_API_APP_PATH) if your environment needs a
+# different path, e.g. /luc/luc-core-web/rest/v2.
+CENTRAL_API_APP_PATH = os.environ.get("CENTRAL_API_APP_PATH") or "/rest-v2/v2"
+
 
 def redact(value: Optional[str]) -> Optional[str]:
     if not value:
@@ -136,7 +144,7 @@ def key_auth_headers() -> dict[str, str]:
 
 
 def get_bearer_token() -> str:
-    url = "https://lu-central-api.liveu.tv/auth/login/token_grant"
+    url = f"{CENTRAL_API_BASE_URL}/auth/login/token_grant"
 
     first_headers = {
         "Content-Type": "application/json",
@@ -449,20 +457,29 @@ def print_table(headers: list[str], rows: list[list[str]], right_aligned_columns
 
 
 def get_api_context(options: dict[str, str]) -> ApiContext:
-    auth_method = get_auth_method(options)
-
-    if auth_method == "key":
-        auth_headers = key_auth_headers()
-    else:
-        bearer = get_bearer_token()
+    injected_token = os.environ.get("BEARER_TOKEN")
+    if injected_token:
+        # Bypasses token exchange entirely; useful for testing with a token grabbed from elsewhere.
         auth_headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {bearer}",
+            "Authorization": f"Bearer {injected_token}",
             "X-API-Key": os.environ.get("API_KEY", ""),
             "Application-id": os.environ.get("APP_ID", ""),
         }
+    else:
+        auth_method = get_auth_method(options)
+        if auth_method == "key":
+            auth_headers = key_auth_headers()
+        else:
+            bearer = get_bearer_token()
+            auth_headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {bearer}",
+                "X-API-Key": os.environ.get("API_KEY", ""),
+                "Application-id": os.environ.get("APP_ID", ""),
+            }
 
-    api_url = "https://lu-central-api.liveu.tv/rest-v2/v2"
+    api_url = f"{CENTRAL_API_BASE_URL}{CENTRAL_API_APP_PATH}"
     core_web_url = "https://lu-central.liveu.tv/luc/luc-core-web/rest/v2"
 
     inventories = list_inventories(api_url, auth_headers)

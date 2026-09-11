@@ -30,6 +30,9 @@ Required values for the `key` auth method:
 Optional values:
 
 - `AUTH_METHOD`: `password` (default) or `key`. Sets the default auth method; overridable per run with `--auth-method`.
+- `CENTRAL_API_BASE_URL`: Defaults to `https://lu-central-api.liveu.tv`. Set to point at another environment, e.g. `https://luc-staging-api.liveu-rnd.com` for staging.
+- `CENTRAL_API_APP_PATH`: Defaults to `/rest-v2/v2`. The path after the FQDN for the main REST API; API gateway routing can differ per environment, e.g. `/luc/luc-core-web/rest/v2` for staging.
+- `BEARER_TOKEN`: If set, skips the token exchange entirely and uses this value directly as the bearer token. Overrides `AUTH_METHOD`/`--auth-method`. Useful for testing with a token obtained elsewhere.
 - `LOOK_FOR_UNIT`: Default unit alias for commands that accept `--unit`.
 - `NEW_ZONE_ALIAS`: Default zone alias for `SelectZone`.
 - `DEBUG_REQUESTS`: Set to `1` to log requests and responses.

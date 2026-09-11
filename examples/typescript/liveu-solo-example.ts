@@ -120,6 +120,14 @@ class UsageError extends Error {}
 const DEBUG_REQUESTS = process.env.DEBUG_REQUESTS === '1';
 const DEBUG_SHOW_SECRETS = process.env.DEBUG_SHOW_SECRETS === '1';
 
+// Override in .env (CENTRAL_API_BASE_URL) to point at a non-production environment, e.g. staging.
+const CENTRAL_API_BASE_URL = process.env.CENTRAL_API_BASE_URL || 'https://lu-central-api.liveu.tv';
+
+// The path segment after the FQDN for the main REST API (API gateway routing can differ
+// per environment). Override in .env (CENTRAL_API_APP_PATH) if your environment needs a
+// different path, e.g. /luc/luc-core-web/rest/v2.
+const CENTRAL_API_APP_PATH = process.env.CENTRAL_API_APP_PATH || '/rest-v2/v2';
+
 const redact = (v?: string | null) => {
   if (!v) return v;
   if (DEBUG_SHOW_SECRETS) return v;
@@ -197,7 +205,7 @@ function basicAuth(username?: string, password?: string) {
 }
 
 async function getBearerToken(): Promise<string> {
-  const url = 'https://lu-central-api.liveu.tv/auth/login/token_grant';
+  const url = `${CENTRAL_API_BASE_URL}/auth/login/token_grant`;
 
   const firstHeaders = {
     'Content-Type': 'application/json',
@@ -526,22 +534,32 @@ function printTable(headers: string[], rows: string[][], rightAlignedColumns = n
 }
 
 async function getApiContext(options: Record<string, string>): Promise<ApiContext> {
-  const authMethod = getAuthMethod(options);
-
   let authHeaders: Record<string, string>;
-  if (authMethod === 'key') {
-    authHeaders = keyAuthHeaders();
-  } else {
-    const bearer = await getBearerToken();
+  const injectedToken = process.env.BEARER_TOKEN;
+  if (injectedToken) {
+    // Bypasses token exchange entirely; useful for testing with a token grabbed from elsewhere.
     authHeaders = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${bearer}`,
+      Authorization: `Bearer ${injectedToken}`,
       'X-API-Key': process.env.API_KEY ?? '',
       'Application-id': process.env.APP_ID ?? '',
     };
+  } else {
+    const authMethod = getAuthMethod(options);
+    if (authMethod === 'key') {
+      authHeaders = keyAuthHeaders();
+    } else {
+      const bearer = await getBearerToken();
+      authHeaders = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearer}`,
+        'X-API-Key': process.env.API_KEY ?? '',
+        'Application-id': process.env.APP_ID ?? '',
+      };
+    }
   }
 
-  const apiUrl = 'https://lu-central-api.liveu.tv/rest-v2/v2';
+  const apiUrl = `${CENTRAL_API_BASE_URL}${CENTRAL_API_APP_PATH}`;
   const coreWebUrl = 'https://lu-central.liveu.tv/luc/luc-core-web/rest/v2';
 
   const inventories = await listInventories(apiUrl, authHeaders);
