@@ -288,6 +288,7 @@ Commands:
   UnitStatus        (--unit <alias> | --unit-id <boss id>)
   UnitStatusFull    (--unit <alias> | --unit-id <boss id>)
   SignalQuality     (--unit <alias> | --unit-id <boss id>)
+  Bandwidth         (--unit <alias> | --unit-id <boss id>)
   UnitConfiguration (--unit <alias> | --unit-id <boss id>)
   ModemInterface    (--unit <alias> | --unit-id <boss id>) [--port <port>]
   EthInterface      (--unit <alias> | --unit-id <boss id>) [--port <port>]
@@ -334,6 +335,7 @@ def parse_args(argv: list[str]) -> tuple[Optional[str], dict[str, str]]:
         "unitstatus": "UnitStatus",
         "unitstatusfull": "UnitStatusFull",
         "signalquality": "SignalQuality",
+        "bandwidth": "Bandwidth",
         "unitconfiguration": "UnitConfiguration",
         "modeminterface": "ModemInterface",
         "ethinterface": "EthInterface",
@@ -395,6 +397,7 @@ def validate_command_options(command: str, options: dict[str, str]) -> None:
         "UnitStatus",
         "UnitStatusFull",
         "SignalQuality",
+        "Bandwidth",
         "UnitConfiguration",
         "ModemInterface",
         "EthInterface",
@@ -613,6 +616,39 @@ def run_signal_quality(context: ApiContext, options: dict[str, str]) -> None:
     print_table(["Connection", "Technology", "Connected", "Down RSSI", "Up RSSI"], rows, {3, 4})
 
 
+def run_bandwidth(context: ApiContext, options: dict[str, str]) -> None:
+    unit_id = get_unit_id_from_options(context, options)
+    status = get_unit_status_full(context.api_url, unit_id, context.auth_headers)
+
+    video = (status.get("applications") or {}).get("video") or {}
+    print(f"Unit {unit_id} availability: {status.get('availability')}")
+    print(f"Video state: {video.get('state') or 'idle'}")
+    print(f"Total uplink:   {status.get('totalUplinkKbps', 0)} kbps")
+    print(f"Total downlink: {status.get('totalDownlinkKbps', 0)} kbps")
+
+    links = status.get("links") or []
+    if not links:
+        print("Unit reported no connections.")
+        return
+
+    def link_state(link: dict[str, Any]) -> str:
+        if not link.get("enabled"):
+            return "disabled"
+        return "connected" if link.get("connected") else "not connected"
+
+    rows = [
+        [
+            str(link.get("name") or link.get("id") or "(unnamed)"),
+            str(link.get("id") or ""),
+            link_state(link),
+            str(link.get("uplinkKbps", 0)),
+            str(link.get("downlinkKbps", 0)),
+        ]
+        for link in links
+    ]
+    print_table(["Connection", "ID", "Status", "Up kbps", "Down kbps"], rows, {3, 4})
+
+
 def run_wlan_networks(context: ApiContext, options: dict[str, str]) -> None:
     port = require_option(options, "port", "0")
     run_unit_json(context, options, f"/interfaces/wlan/{quote(port, safe='')}/wifi")
@@ -713,6 +749,8 @@ def main() -> int:
             run_unit_json(context, options, "/status/full")
         elif command == "SignalQuality":
             run_signal_quality(context, options)
+        elif command == "Bandwidth":
+            run_bandwidth(context, options)
         elif command == "UnitConfiguration":
             run_unit_json(context, options, "/configuration")
         elif command == "ModemInterface":

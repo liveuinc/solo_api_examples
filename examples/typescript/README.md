@@ -147,6 +147,14 @@ Calls the same `/status/full` endpoint as `UnitStatusFull`, then parses its `lin
 npm start -- SignalQuality --unit-id 123456
 ```
 
+### Bandwidth
+
+Calls the same `/status/full` endpoint as `UnitStatusFull` and prints the unit's video state, total uplink/downlink bit rate (`totalUplinkKbps` / `totalDownlinkKbps`), and a per-connection table with each connection's status and bit rate (`uplinkKbps` / `downlinkKbps`). Status is derived from the `enabled` and `connected` flags: `disabled`, `not connected`, or `connected`. Unused interfaces are listed too, with zero bit rate.
+
+```sh
+npm start -- Bandwidth --unit-id 123456
+```
+
 ### Unit Audio Configuration
 
 `UnitConfiguration` contains an `audio` section with `numberOfChannels`. Use that value to check whether a unit is currently set to 2 or 4 audio channels. This applies only to SDI units.

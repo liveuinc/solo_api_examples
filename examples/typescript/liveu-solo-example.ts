@@ -54,6 +54,13 @@ interface UnitLinkSub {
 }
 
 interface UnitStatusFullJson {
+  availability?: string;
+  applications?: {
+    video?: { state?: string; uploadKbps?: number; [k: string]: unknown };
+    [k: string]: unknown;
+  };
+  totalUplinkKbps?: number;
+  totalDownlinkKbps?: number;
   links?: UnitLinkSub[];
   [k: string]: unknown;
 }
@@ -91,6 +98,7 @@ type Command =
   | 'UnitStatus'
   | 'UnitStatusFull'
   | 'SignalQuality'
+  | 'Bandwidth'
   | 'UnitConfiguration'
   | 'ModemInterface'
   | 'EthInterface'
@@ -363,6 +371,7 @@ Commands:
   UnitStatus        (--unit <alias> | --unit-id <boss id>)
   UnitStatusFull    (--unit <alias> | --unit-id <boss id>)
   SignalQuality     (--unit <alias> | --unit-id <boss id>)
+  Bandwidth         (--unit <alias> | --unit-id <boss id>)
   UnitConfiguration (--unit <alias> | --unit-id <boss id>)
   ModemInterface    (--unit <alias> | --unit-id <boss id>) [--port <port>]
   EthInterface      (--unit <alias> | --unit-id <boss id>) [--port <port>]
@@ -408,6 +417,7 @@ function parseArgs(argv: string[]) {
     unitstatus: 'UnitStatus',
     unitstatusfull: 'UnitStatusFull',
     signalquality: 'SignalQuality',
+    bandwidth: 'Bandwidth',
     unitconfiguration: 'UnitConfiguration',
     modeminterface: 'ModemInterface',
     ethinterface: 'EthInterface',
@@ -471,6 +481,7 @@ function validateCommandOptions(command: Command, options: Record<string, string
     'UnitStatus',
     'UnitStatusFull',
     'SignalQuality',
+    'Bandwidth',
     'UnitConfiguration',
     'ModemInterface',
     'EthInterface',
@@ -694,6 +705,34 @@ async function runSignalQuality(context: ApiContext, options: Record<string, str
   );
 }
 
+async function runBandwidth(context: ApiContext, options: Record<string, string>) {
+  const unitId = await getUnitIdFromOptions(context, options);
+  const status = await getUnitStatusFull(context.apiUrl, unitId, context.authHeaders);
+
+  console.log(`Unit ${unitId} availability: ${status.availability}`);
+  console.log(`Video state: ${status.applications?.video?.state ?? 'idle'}`);
+  console.log(`Total uplink:   ${status.totalUplinkKbps ?? 0} kbps`);
+  console.log(`Total downlink: ${status.totalDownlinkKbps ?? 0} kbps`);
+
+  const links = status.links ?? [];
+  if (!links.length) {
+    console.log('Unit reported no connections.');
+    return;
+  }
+
+  const linkState = (link: UnitLinkSub) =>
+    !link.enabled ? 'disabled' : link.connected ? 'connected' : 'not connected';
+
+  const rows = links.map(link => [
+    link.name ?? link.id ?? '(unnamed)',
+    link.id ?? '',
+    linkState(link),
+    String(link.uplinkKbps ?? 0),
+    String(link.downlinkKbps ?? 0),
+  ]);
+  printTable(['Connection', 'ID', 'Status', 'Up kbps', 'Down kbps'], rows, new Set([3, 4]));
+}
+
 async function runWlanNetworks(context: ApiContext, options: Record<string, string>) {
   const port = option(options, 'port', '0');
   await runUnitJson(context, options, `/interfaces/wlan/${encodeURIComponent(port!)}/wifi`);
@@ -785,6 +824,7 @@ async function main() {
   else if (command === 'UnitStatus') await runUnitJson(context, options, '/status');
   else if (command === 'UnitStatusFull') await runUnitJson(context, options, '/status/full');
   else if (command === 'SignalQuality') await runSignalQuality(context, options);
+  else if (command === 'Bandwidth') await runBandwidth(context, options);
   else if (command === 'UnitConfiguration') await runUnitJson(context, options, '/configuration');
   else if (command === 'ModemInterface') await runUnitInterfaceJson(context, options, 'modem');
   else if (command === 'EthInterface') await runUnitInterfaceJson(context, options, 'eth');
