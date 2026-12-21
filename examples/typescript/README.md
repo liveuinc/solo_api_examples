@@ -22,13 +22,13 @@ Required values for the default `password` auth method:
 
 - `API_USERNAME`: LU-Central username.
 - `API_PASSWORD`: LU-Central password.
-- `API_KEY`: LU-Central API key.
+- `GATEWAY_KEY`: LU-Central "Gateway Key", sent as the `X-API-Key` header.
 - `APP_ID`: LU-Central application ID.
 
 Required values for the `key` auth method:
 
-- `CENTRAL_KEY`: LU-Central key.
-- `CENTRAL_SECRET`: LU-Central secret.
+- `CENTRAL_API_KEY`: LU-Central "API Key" (not the Gateway Key), used in `Authorization: luc-api-key {key}:{secret}`.
+- `CENTRAL_API_SECRET`: LU-Central API secret, shown when the API key is created.
 - `APP_ID`: LU-Central application ID.
 
 Optional values:
@@ -47,7 +47,7 @@ Optional values:
 This example supports both LU-Central authentication methods so you can compare their behavior:
 
 - `password` (default): exchanges `API_USERNAME`/`API_PASSWORD` for an SSO token, then a bearer token, and sends it as `Authorization: Bearer <token>` along with `X-API-Key` and `Application-id`.
-- `key`: sends `CENTRAL_KEY`/`CENTRAL_SECRET` directly as `Authorization: luc-api-key {key}:{secret}` along with `Application-id` on every request — no token exchange, and no `X-API-Key` header. Note that a key/secret pair cannot be used to log in to LU-Central itself.
+- `key`: sends `CENTRAL_API_KEY`/`CENTRAL_API_SECRET` directly as `Authorization: luc-api-key {key}:{secret}` along with `Application-id` on every request — no token exchange, and no `X-API-Key` header. Note that a key/secret pair cannot be used to log in to LU-Central itself.
 
 Select the method with `--auth-method password` or `--auth-method key` on any command, or set `AUTH_METHOD` in `.env` to change the default:
 

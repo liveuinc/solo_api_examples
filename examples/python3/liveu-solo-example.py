@@ -131,14 +131,14 @@ def basic_auth(username: Optional[str], password: Optional[str]) -> str:
 
 
 def key_auth_headers() -> dict[str, str]:
-    key = os.environ.get("CENTRAL_KEY")
-    secret = os.environ.get("CENTRAL_SECRET")
+    key = os.environ.get("CENTRAL_API_KEY")
+    secret = os.environ.get("CENTRAL_API_SECRET")
     if not key or not secret:
-        raise RuntimeError("Missing CENTRAL_KEY or CENTRAL_SECRET")
+        raise RuntimeError("Missing CENTRAL_API_KEY or CENTRAL_API_SECRET")
     return {
         "Content-Type": "application/json",
         "Authorization": f"luc-api-key {key}:{secret}",
-        "X-API-Key": os.environ.get("API_KEY", ""),
+        "X-API-Key": os.environ.get("GATEWAY_KEY", ""),
         "Application-id": os.environ.get("APP_ID", ""),
     }
 
@@ -148,7 +148,7 @@ def get_bearer_token() -> str:
 
     first_headers = {
         "Content-Type": "application/json",
-        "X-API-Key": os.environ.get("API_KEY", ""),
+        "X-API-Key": os.environ.get("GATEWAY_KEY", ""),
         "Authorization": basic_auth(os.environ.get("API_USERNAME"), os.environ.get("API_PASSWORD")),
     }
     first = make_request(url, "POST", first_headers, {"token_type": "sso"})
@@ -158,7 +158,7 @@ def get_bearer_token() -> str:
 
     second_headers = {
         "Content-Type": "application/json",
-        "X-API-Key": os.environ.get("API_KEY", ""),
+        "X-API-Key": os.environ.get("GATEWAY_KEY", ""),
         "Authorization": f"luc-sso {sso}",
     }
     second = make_request(url, "POST", second_headers)
@@ -319,7 +319,7 @@ Options:
   --ingress-url  RTMP or SRT ingest URL.
   --auth-method  Authentication method: "password" (default) or "key". Defaults to AUTH_METHOD from .env if set.
                  password: uses API_USERNAME/API_PASSWORD to fetch a bearer token.
-                 key: uses CENTRAL_KEY/CENTRAL_SECRET directly in every request, no token exchange.
+                 key: uses CENTRAL_API_KEY/CENTRAL_API_SECRET directly in every request, no token exchange.
 """
     )
 
@@ -466,7 +466,7 @@ def get_api_context(options: dict[str, str]) -> ApiContext:
         auth_headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {injected_token}",
-            "X-API-Key": os.environ.get("API_KEY", ""),
+            "X-API-Key": os.environ.get("GATEWAY_KEY", ""),
             "Application-id": os.environ.get("APP_ID", ""),
         }
     else:
@@ -478,7 +478,7 @@ def get_api_context(options: dict[str, str]) -> ApiContext:
             auth_headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {bearer}",
-                "X-API-Key": os.environ.get("API_KEY", ""),
+                "X-API-Key": os.environ.get("GATEWAY_KEY", ""),
                 "Application-id": os.environ.get("APP_ID", ""),
             }
 

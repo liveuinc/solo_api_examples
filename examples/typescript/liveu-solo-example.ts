@@ -217,7 +217,7 @@ async function getBearerToken(): Promise<string> {
 
   const firstHeaders = {
     'Content-Type': 'application/json',
-    'X-API-Key': process.env.API_KEY ?? '',
+    'X-API-Key': process.env.GATEWAY_KEY ?? '',
     Authorization: basicAuth(process.env.API_USERNAME, process.env.API_PASSWORD),
   };
   const firstBody = { token_type: 'sso' } as const;
@@ -227,7 +227,7 @@ async function getBearerToken(): Promise<string> {
 
   const secondHeaders = {
     'Content-Type': 'application/json',
-    'X-API-Key': process.env.API_KEY ?? '',
+    'X-API-Key': process.env.GATEWAY_KEY ?? '',
     Authorization: `luc-sso ${sso}`,
   };
   const second = await makeRequest<TokenResponse>(url, 'POST', secondHeaders);
@@ -238,13 +238,13 @@ async function getBearerToken(): Promise<string> {
 }
 
 function keyAuthHeaders(): Record<string, string> {
-  const key = process.env.CENTRAL_KEY;
-  const secret = process.env.CENTRAL_SECRET;
-  if (!key || !secret) throw new Error('Missing CENTRAL_KEY or CENTRAL_SECRET');
+  const key = process.env.CENTRAL_API_KEY;
+  const secret = process.env.CENTRAL_API_SECRET;
+  if (!key || !secret) throw new Error('Missing CENTRAL_API_KEY or CENTRAL_API_SECRET');
   return {
     'Content-Type': 'application/json',
     Authorization: `luc-api-key ${key}:${secret}`,
-    'X-API-Key': process.env.API_KEY ?? '',
+    'X-API-Key': process.env.GATEWAY_KEY ?? '',
     'Application-id': process.env.APP_ID ?? '',
   };
 }
@@ -402,7 +402,7 @@ Options:
   --ingress-url  RTMP or SRT ingest URL.
   --auth-method  Authentication method: "password" (default) or "key". Defaults to AUTH_METHOD from .env if set.
                  password: uses API_USERNAME/API_PASSWORD to fetch a bearer token.
-                 key: uses CENTRAL_KEY/CENTRAL_SECRET directly in every request, no token exchange.
+                 key: uses CENTRAL_API_KEY/CENTRAL_API_SECRET directly in every request, no token exchange.
 `);
 }
 
@@ -552,7 +552,7 @@ async function getApiContext(options: Record<string, string>): Promise<ApiContex
     authHeaders = {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${injectedToken}`,
-      'X-API-Key': process.env.API_KEY ?? '',
+      'X-API-Key': process.env.GATEWAY_KEY ?? '',
       'Application-id': process.env.APP_ID ?? '',
     };
   } else {
@@ -564,7 +564,7 @@ async function getApiContext(options: Record<string, string>): Promise<ApiContex
       authHeaders = {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${bearer}`,
-        'X-API-Key': process.env.API_KEY ?? '',
+        'X-API-Key': process.env.GATEWAY_KEY ?? '',
         'Application-id': process.env.APP_ID ?? '',
       };
     }

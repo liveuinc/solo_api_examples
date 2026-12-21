@@ -48,3 +48,6 @@ yarn.lock
 pnpm-lock.yaml
 
 api-v2.json 
+# Python bytecode caches
+__pycache__/
+*.py[cod]
